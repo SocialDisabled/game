@@ -570,6 +570,24 @@
       z-index: 3;
       pointer-events: none;
     }
+
+    /* ===== 手机端自动横屏：竖屏持握时整体旋转 90°，让游戏始终以横屏呈现 ===== */
+    body.force-landscape {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    body.force-landscape #game-wrapper {
+      position: fixed;
+      top: 0;
+      left: 0;
+      transform-origin: top left;
+      transform: rotate(90deg) translateY(-100%);
+      will-change: transform;
+    }
   </style>
 </head>
 <body class="device-pc">
@@ -902,9 +920,52 @@
     let player = null;
     let enemy = null;
 
+    // ===== 手机端自动横屏判定（竖屏时把舞台旋转 90°）=====
+    // 仅对触屏设备生效，且短边不超过该值（避免平板/触屏笔记本被强行旋转）
+    const LANDSCAPE_MAX_SHORT_SIDE = 900;
+
+    function isTouchDevice() {
+      return window.matchMedia('(pointer: coarse)').matches;
+    }
+
+    function shouldForceLandscape() {
+      if (!isTouchDevice()) return false;
+      if (window.innerHeight <= window.innerWidth) return false; // 已经是横屏
+      return Math.min(window.innerWidth, window.innerHeight) <= LANDSCAPE_MAX_SHORT_SIDE;
+    }
+
+    function isLandscapeForced() {
+      return document.body.classList.contains('force-landscape');
+    }
+
+    function applyAutoLandscape() {
+      const on = shouldForceLandscape();
+      document.body.classList.toggle('force-landscape', on);
+      const wrapper = document.getElementById('game-wrapper');
+      if (!wrapper) return;
+      if (on) {
+        // 旋转后可视区域宽高互换：宽度取竖屏高度，高度取竖屏宽度
+        wrapper.style.width = window.innerHeight + 'px';
+        wrapper.style.height = window.innerWidth + 'px';
+      } else {
+        wrapper.style.width = '';
+        wrapper.style.height = '';
+      }
+    }
+
+    // 取当前实际可用的舞台尺寸（旋转横屏时宽高互换）
+    function getStageSize() {
+      if (isLandscapeForced()) {
+        return { w: window.innerHeight, h: window.innerWidth };
+      }
+      return { w: window.innerWidth, h: window.innerHeight };
+    }
+
     function resizeCanvas() {
-      width = window.innerWidth;
-      height = window.innerHeight;
+      applyAutoLandscape();
+      const stage = getStageSize();
+      width = stage.w;
+      height = stage.h;
       canvas.width = width;
       canvas.height = height;
       ctx.imageSmoothingEnabled = false;
@@ -919,6 +980,10 @@
       }
     }
     window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('orientationchange', () => {
+      // 部分移动端浏览器在事件触发后才更新视口尺寸，延迟一帧再重算
+      setTimeout(resizeCanvas, 120);
+    });
     resizeCanvas();
 
     const PALETTE = {
@@ -3515,6 +3580,12 @@
       const cy = rect.top + rect.height * 0.5;
       let dx = touch.clientX - cx;
       let dy = touch.clientY - cy;
+      // 强制横屏时整个舞台被旋转了 90°，触摸坐标需换算回舞台内的本地坐标
+      if (isLandscapeForced()) {
+        const swap = dx;
+        dx = dy;
+        dy = -swap;
+      }
       const dist = Math.hypot(dx, dy);
       if (dist > maxJoyRadius) {
         dx = (dx / dist) * maxJoyRadius;
