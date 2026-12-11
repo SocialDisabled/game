@@ -1063,7 +1063,7 @@
       loop: true
     };
 
-    // ==================== 0.5 账号系统与排行榜（已绑定 Cloudflare Worker 安全中转） ====================
+    // ==================== 0.5 账号系统与排行榜（以仓库 saved/leaderboard.json 为唯一权威数据源） ====================
     const AUTH_STORE_KEY = 'jjk_shinjuku_saved_db_v1';
     const AUTH_SESSION_KEY = 'jjk_shinjuku_current_user_v1';
     const LEADERBOARD_RELAY_ENDPOINT = 'https://game.2470184726.workers.dev';
@@ -1157,24 +1157,27 @@
       const syncEl = document.getElementById('ghSyncStatus');
       try {
         const rawUrl = `https://raw.githubusercontent.com/${GITHUB_PUBLIC_REPO}/main/${GITHUB_SAVED_PATH}?t=${Date.now()}`;
-        const res = await fetch(rawUrl);
+        const res = await fetch(rawUrl, { cache: 'no-store' });
         if (res.ok) {
           const parsed = await res.json();
-          if (parsed && parsed.users) {
-            for (const uname in parsed.users) {
-              const remoteU = parsed.users[uname];
-              const localU = accountState.db.users[uname];
-              if (!localU) {
-                accountState.db.users[uname] = remoteU;
-              } else {
-                localU.wins = Math.max(localU.wins || 0, remoteU.wins || 0);
-              }
+          if (parsed && typeof parsed.users === 'object' && parsed.users !== null) {
+            // 以仓库 saved/leaderboard.json 为唯一权威数据源，同步清理仓库中已删除的测试账号
+            accountState.db.users = parsed.users;
+            accountState.db.updatedAt = parsed.updatedAt || new Date().toISOString();
+            if (accountState.currentUser && !accountState.db.users[accountState.currentUser]) {
+              accountState.currentUser = null;
+              localStorage.removeItem(AUTH_SESSION_KEY);
             }
             saveLocalLeaderboardDB();
             if (syncEl) syncEl.textContent = `✅ 已同步最新公开榜单 (${GITHUB_SAVED_PATH})`;
           }
-        } else {
-          if (syncEl) syncEl.textContent = `ℹ️ 仓库暂无 ${GITHUB_SAVED_PATH}，当前展示本地档案榜单`;
+        } else if (res.status === 404) {
+          // 仓库中尚未创建或已删除该文件时，清空旧本地残留测试号
+          accountState.db.users = {};
+          accountState.currentUser = null;
+          localStorage.removeItem(AUTH_SESSION_KEY);
+          saveLocalLeaderboardDB();
+          if (syncEl) syncEl.textContent = `ℹ️ 仓库暂无 ${GITHUB_SAVED_PATH}，等待首位咒术师注册`;
         }
       } catch (_) {
         if (syncEl) syncEl.textContent = `💾 当前已加载本地安全档案榜单`;
@@ -1668,7 +1671,6 @@
       return pCanvas.toDataURL();
     }
 
-    // 新宿决战·五条悟
     const GOJO_SHINJUKU_HEAD = [
       "........G..A....G...A...........",
       "......G.GG.AG..GGA.GG..G........",
@@ -1688,7 +1690,6 @@
       ".........KKKKKKKKKKKK..........."
     ];
 
-    // 一阶段宿傩（伏黑受肉体）
     const SUKUNA_MEGUMI_HEAD = [
       "........K..K....K...K...........",
       "......K.KK.KK..KKK.KK..K........",
@@ -1708,7 +1709,6 @@
       ".........KKKKKKKKKKKK..........."
     ];
 
-    // 二阶段宿傩（受肉完全体粉发）
     const SUKUNA_TRUE_HEAD = [
       ".........PPPPPPPPPPPP...........",
       ".......PPPPPPPPPPPPPPPPP........",
@@ -2070,7 +2070,6 @@
     ];
     const SHRINE_SPRITE = compileSprite(SHRINE_ROWS, 'normal');
 
-    // 四大名场面高清插画生成器（内置高清 Canvas 绘制转 DataURL）
     function buildEndSceneArtwork(sceneKey) {
       const c = document.createElement('canvas');
       c.width = 680;
@@ -3167,7 +3166,6 @@
     function applyActualDamage(defender, amount, grantHitEnergy = true) {
       defender.hp = Math.max(0, defender.hp - amount);
 
-      // 宿傩第一条命阵亡：回满血、血条翻倍并觉醒四臂完全体
       if (defender.hp <= 0 && defender.type === 'ignis' && defender.lives > 1) {
         defender.lives = 1;
         defender.phase = 2;
@@ -3418,7 +3416,6 @@
         f.jumpsLeft = 2;
       }
 
-      // 近战普攻判定（命中对手与对手召唤的魔虚罗）
       if (f.state === 'ATTACK' && opp) {
         const hitX = f.x + f.facing * 52;
         const hitY = f.y - 46;
@@ -3683,7 +3680,6 @@
         }
       }
 
-      // 世界斩预警与完美闪避结算（跳起或瞬步均 100% 免伤）
       if (worldSlashWarning) {
         worldSlashWarning.timer -= dt;
         if (worldSlashWarning.timer <= 0) {
@@ -4872,7 +4868,6 @@
       }, { passive: false });
     });
 
-    // 模式、阵营自定义与快捷选人绑定
     function switchGameMode(targetMode) {
       game.mode = targetMode;
       document.querySelectorAll('.mode-btn').forEach(b => {
