@@ -1,6 +1,6 @@
 {
   "format": "jjk-shinjuku-online-leaderboard-v1",
-  "updatedAt": "2026-12-11T11:39:12.445Z",
+  "updatedAt": "2026-12-11T11:44:15.087Z",
   "ranking": [
     {
       "username": "111",
@@ -16,6 +16,11 @@
       "username": "666",
       "onlineWins": 0,
       "updatedAt": "2026-12-11T11:39:12.445Z"
+    },
+    {
+      "username": "林祥海",
+      "onlineWins": 0,
+      "updatedAt": "2026-12-11T11:44:15.087Z"
     }
   ],
   "users": {
@@ -45,6 +50,15 @@
       "wins": 0,
       "createdAt": "2026-12-11T11:39:12.445Z",
       "updatedAt": "2026-12-11T11:39:12.445Z"
+    },
+    "林祥海": {
+      "username": "林祥海",
+      "salt": "c5d48d8d16b13ef72ab705eac10b203b",
+      "hash": "54dc4fc228ac0a6079505025473cdd66c44bbf20c18e23220c565ebb9b39fdaf",
+      "iterations": 30000,
+      "wins": 0,
+      "createdAt": "2026-12-11T11:44:15.087Z",
+      "updatedAt": "2026-12-11T11:44:15.087Z"
     }
   }
 }
