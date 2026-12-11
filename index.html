@@ -1163,34 +1163,39 @@
     async function pullFromGitHubSaved() {
       const syncEl = document.getElementById('ghSyncStatus');
       let verified = false;
-      try {
-        const rawUrl = `https://raw.githubusercontent.com/${GITHUB_PUBLIC_REPO}/main/${GITHUB_SAVED_PATH}?t=${Date.now()}`;
-        const res = await fetch(rawUrl, { cache: 'no-store' });
-        if (res.ok) {
-          const parsed = await res.json();
-          if (parsed && typeof parsed.users === 'object' && parsed.users !== null) {
-            // 以仓库 saved/leaderboard.json 为唯一权威数据源，同步清理仓库中已删除的测试账号
-            accountState.db.users = parsed.users;
-            accountState.db.updatedAt = parsed.updatedAt || new Date().toISOString();
-            if (accountState.currentUser && !accountState.db.users[accountState.currentUser]) {
-              accountState.currentUser = null;
-              localStorage.removeItem(AUTH_SESSION_KEY);
-            }
-            saveLocalLeaderboardDB();
+      let parsed = null;
+
+      // 数据源优先级：自建 Worker（国内可达）> raw.githubusercontent（常被墙）。
+      // 两个源都拿不到时才退回本地缓存，避免手机因 raw 被墙而永远读不到权威榜单。
+      const sources = [
+        `${LEADERBOARD_RELAY_ENDPOINT}?t=${Date.now()}`,
+        `https://raw.githubusercontent.com/${GITHUB_PUBLIC_REPO}/main/${GITHUB_SAVED_PATH}?t=${Date.now()}`
+      ];
+      for (const url of sources) {
+        try {
+          const res = await fetch(url, { cache: 'no-store' });
+          if (!res.ok) continue;
+          const data = await res.json();
+          if (data && typeof data.users === 'object' && data.users !== null) {
+            parsed = data;
             verified = true;
-            if (syncEl) syncEl.textContent = `✅ 已同步最新公开榜单 (${GITHUB_SAVED_PATH})`;
+            break;
           }
-        } else if (res.status === 404) {
-          // 仓库中尚未创建或已删除该文件时，清空旧本地残留测试号
-          accountState.db.users = {};
+        } catch (_) {}
+      }
+
+      if (verified) {
+        // 以仓库权威数据为准，清掉本地残留的"幽灵账号"
+        accountState.db.users = parsed.users;
+        accountState.db.updatedAt = parsed.updatedAt || new Date().toISOString();
+        if (accountState.currentUser && !accountState.db.users[accountState.currentUser]) {
           accountState.currentUser = null;
           localStorage.removeItem(AUTH_SESSION_KEY);
-          saveLocalLeaderboardDB();
-          verified = true;
-          if (syncEl) syncEl.textContent = `ℹ️ 仓库暂无 ${GITHUB_SAVED_PATH}，等待首位咒术师注册`;
         }
-      } catch (_) {
-        if (syncEl) syncEl.textContent = `💾 当前已加载本地安全档案榜单`;
+        saveLocalLeaderboardDB();
+        if (syncEl) syncEl.textContent = `✅ 已同步最新公开榜单 (${GITHUB_SAVED_PATH})`;
+      } else if (syncEl) {
+        syncEl.textContent = `💾 网络不可用，当前显示本地缓存档案`;
       }
       refreshAccountUI();
       renderLeaderboardTable();
@@ -2337,6 +2342,8 @@
       lastSyncAt: 0,
       seq: 0,
       lastSeq: 0,
+      dmgSeq: 0,
+      lastDmgSeq: 0,
       reconnectTimer: null,
       remoteTargetPos: null
     };
@@ -2613,6 +2620,7 @@
       // 位置同步走非可靠乱序通道，丢一个包无所谓，但不会因重传队头阻塞把一端拖卡
       const isState = payload.type === 'STATE_SYNC';
       if (isState) payload.seq = ++net.seq;
+      else if (payload.type === 'DAMAGE') payload.dmgSeq = ++net.dmgSeq;
       const target = (isState && net.fastConn && net.fastConn.open) ? net.fastConn : net.conn;
       if (target && target.open) {
         try { target.send(payload); } catch (_) {}
@@ -2671,6 +2679,8 @@
       // 新对局从序号 0 重新计数，避免重连/换房后旧序号把状态包全部误判为重复
       net.seq = 0;
       net.lastSeq = 0;
+      net.dmgSeq = 0;
+      net.lastDmgSeq = 0;
       net.lastSyncAt = 0;
       setupRoundPositions();
       document.getElementById('selectOverlay').classList.add('hidden');
@@ -3140,9 +3150,25 @@
     }
 
     // ==================== 6. 伤害结算（五条悟无下限90% / 魔虚罗仅减70% / 宿傩二阶段满血回升） ====================
-    function dealDamage(attacker, defender, rawDamage, knockX, knockY, ignoreGuard = false, ignorePassive = false, attackSource = 'BASIC') {
+    function dealDamage(attacker, defender, rawDamage, knockX, knockY, ignoreGuard = false, ignorePassive = false, attackSource = 'BASIC', fromNet = false) {
       if (!defender || defender.hp <= 0 || game.roundPhase !== 'FIGHT' || game.clashState) return false;
       if (defender.invuln > 0 && !ignorePassive) return false;
+
+      // 联机伤害必须由"被攻击方"在自己本地结算：
+      // 本地只判定命中并把伤害发过去，对方在他的 player 上执行同一套结算。
+      // 否则本地扣的是 enemy 镜像的血，下一帧就被对方同步来的 hp 覆盖回去（表现为不扣血）。
+      if (game.mode === 'ONLINE' && !fromNet && defender === enemy) {
+        sendNetMessage({
+          type: 'DAMAGE',
+          rawDamage,
+          knockX,
+          knockY,
+          ignoreGuard,
+          ignorePassive,
+          attackSource
+        });
+        // 本地镜像也先扣一份用于即时反馈，命中特效照常播放
+      }
 
       const isMahoragaAttack = attackSource === 'MAHORAGA_SWORD';
 
@@ -4515,10 +4541,14 @@
 
     function handleNetPacket(msg) {
       if (!msg || !msg.type) return;
-      // 同一条状态可能经 WebRTC 与 BroadcastChannel 各送达一次，用序号丢弃重复包
+      // 同一条消息可能经 WebRTC 与 BroadcastChannel 各送达一次，用各自序号丢弃重复包
       if (typeof msg.seq === 'number') {
         if (msg.seq <= net.lastSeq) return;
         net.lastSeq = msg.seq;
+      }
+      if (typeof msg.dmgSeq === 'number') {
+        if (msg.dmgSeq <= net.lastDmgSeq) return;
+        net.lastDmgSeq = msg.dmgSeq;
       }
       if (msg.type === 'LOBBY_SYNC') {
         net.connected = true;
@@ -4571,6 +4601,11 @@
             checkRoundEnd();
           }
         }
+      } else if (msg.type === 'DAMAGE') {
+        // 对方判定命中：用本端 enemy（对方镜像）作为攻击者，在 player 上结算伤害。
+        // 伤害只由被攻击方本地结算一次，避免镜像 hp 被同步覆盖导致"打不死"。
+        if (!game.active || !enemy || !player || game.roundPhase !== 'FIGHT') return;
+        dealDamage(enemy, player, msg.rawDamage, -msg.knockX, msg.knockY, msg.ignoreGuard, msg.ignorePassive, msg.attackSource, true);
       } else if (msg.type === 'CLASH_STATE') {
         // 领域状态由对端广播，balance 取补数映射到本端视角
         if (!enemy || !player || !game.active) return;
@@ -4691,6 +4726,8 @@
       net.fastConn = null;
       net.seq = 0;
       net.lastSeq = 0;
+      net.dmgSeq = 0;
+      net.lastDmgSeq = 0;
       net.lastSyncAt = 0;
       if (net.reconnectTimer) {
         clearTimeout(net.reconnectTimer);
