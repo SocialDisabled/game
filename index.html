@@ -380,6 +380,13 @@
       margin: 0 2px;
     }
 
+    /* 竖屏手机：顶部角落按钮会换行占位，选人界面整体下移，避免遮住标题和注册栏 */
+    @media (max-width: 620px) and (orientation: portrait) {
+      #selectOverlay {
+        padding-top: max(108px, calc(env(safe-area-inset-top) + 100px));
+      }
+    }
+
     /* 矮屏横屏手机紧凑适配 */
     @media (max-height: 460px) {
       .overlay-screen {
@@ -1267,15 +1274,10 @@
         return;
       }
 
-      // 注册前同样以仓库为准，避免本地残留缓存误判"账号已存在"
+      // 尝试以仓库为准校验；手机网络访问 raw.githubusercontent 失败时降级用本地缓存
       statusMsg.textContent = '⏳ 正在校验账号...';
       statusMsg.style.color = '#facc15';
-      const verified = await pullFromGitHubSaved();
-      if (!verified) {
-        statusMsg.textContent = '❌ 无法连接榜单服务器校验账号，请稍后重试';
-        statusMsg.style.color = '#ef4444';
-        return;
-      }
+      await pullFromGitHubSaved();
       if (accountState.db.users[username]) {
         statusMsg.textContent = '❌ 该账号已被注册，请直接登录';
         statusMsg.style.color = '#ef4444';
@@ -1321,15 +1323,10 @@
         return;
       }
 
-      // 登录前强制以仓库数据为准：本地残留缓存里即使还留着已删除账号，也不允许登录
+      // 尝试以仓库为准校验；网络失败时降级用本地缓存，避免手机上完全无法登录
       statusMsg.textContent = '⏳ 正在校验账号...';
       statusMsg.style.color = '#facc15';
-      const verified = await pullFromGitHubSaved();
-      if (!verified) {
-        statusMsg.textContent = '❌ 无法连接榜单服务器校验账号，请稍后重试';
-        statusMsg.style.color = '#ef4444';
-        return;
-      }
+      await pullFromGitHubSaved();
 
       const userRec = accountState.db.users[username];
       if (!userRec) {
@@ -3065,7 +3062,20 @@
       }
     }
 
-    function triggerFinisher(f, opp) {
+    // 联机领域状态同步：balance 语义是"本地 player 的胜率条"，
+    // 两端 player 互为对方的 enemy，所以接收方要用 1-balance 取补，判定才会一致。
+    function sendClashState() {
+      if (game.mode !== 'ONLINE') return;
+      if (game.clashState) {
+        sendNetMessage({ type: 'CLASH_STATE', phase: 'CLASH', balance: game.clashState.balance, timer: game.clashState.timer });
+      } else if (game.finisherPreClash) {
+        sendNetMessage({ type: 'CLASH_STATE', phase: 'PRE', timer: game.finisherPreClash.timer });
+      } else {
+        sendNetMessage({ type: 'CLASH_STATE', phase: 'NONE' });
+      }
+    }
+
+    function triggerFinisher(f, opp, silentNet = false) {
       if (!game.active || game.roundPhase !== 'FIGHT') return;
 
       if (game.clashState) {
@@ -3076,6 +3086,7 @@
         }
         sfx.playClashTick();
         spawnPixelBurst(width * game.clashState.balance, groundY - 64, f.themeColor, 6, 200);
+        if (game.clashState) sendClashState();
         return;
       }
 
@@ -3099,6 +3110,7 @@
         sfx.playWarning();
         game.shake = 12;
         showBanner('⚡ 领域对轰！狂按 [T] / 点击屏幕压制对手！ ⚡', 1.6);
+        sendClashState();
         return;
       }
 
@@ -3124,6 +3136,7 @@
         ? '⏱ 子弹时间！敌人发动领域！快按 [T] 触发对轰！'
         : (game.mode === 'PVP' ? '⏱ 子弹时间！1P领域前摇！2P按 [P] 对轰！' : '⏱ 子弹时间！领域展开中...');
       showBanner(clashHint, 1.75);
+      sendClashState();
     }
 
     // ==================== 6. 伤害结算（五条悟无下限90% / 魔虚罗仅减70% / 宿傩二阶段满血回升） ====================
@@ -3404,7 +3417,7 @@
           f.state = 'GUARD';
         } else if (f.state !== 'ATTACK') {
           if (moveDir !== 0) {
-            f.vx = moveDir * f.speed;
+            f.vx = moveDir * effectiveMoveSpeed(f);
             f.facing = moveDir;
             if (f.onGround && !['SKILL1', 'SKILL2', 'ULT'].includes(f.state)) {
               f.state = 'RUN';
@@ -3429,7 +3442,7 @@
           f.state = 'GUARD';
         } else if (f.state !== 'ATTACK') {
           if (moveDir !== 0) {
-            f.vx = moveDir * f.speed;
+            f.vx = moveDir * effectiveMoveSpeed(f);
             f.facing = moveDir;
             if (f.onGround && !['SKILL1', 'SKILL2', 'ULT'].includes(f.state)) f.state = 'RUN';
           } else {
@@ -3564,11 +3577,23 @@
       }
     }
 
+    // 联机时按参考屏宽缩放移动速度：不同尺寸屏幕上"跑完半个场地的时长"保持一致，
+    // 否则小屏玩家跑得飞快、大屏玩家慢吞吞，互相看对方都像卡住或瞬移。
+    const REFERENCE_STAGE_WIDTH = 900;
+    function effectiveMoveSpeed(f) {
+      if (game.mode !== 'ONLINE') return f.speed;
+      const scale = Math.max(0.55, Math.min(1.6, width / REFERENCE_STAGE_WIDTH));
+      return f.speed * scale;
+    }
+
     function syncOnlineState(dt) {
       if (game.mode !== 'ONLINE' || !player || !enemy) return;
 
       if (net.remoteTargetPos) {
-        const targetX = Math.max(44, Math.min(width - 44, net.remoteTargetPos.nx * width));
+        // 镜像坐标：双方都把自己画在左半场，对方画在右半场。
+        // 收到的 nx 是"对方自己屏幕上的位置"，取 (1-nx) 才是本端 enemy 应在的位置，
+        // 否则两个 player 都落在 0.28 会重叠在一起。
+        const targetX = Math.max(44, Math.min(width - 44, (1 - net.remoteTargetPos.nx) * width));
         const targetY = Math.max(60, Math.min(groundY, groundY - net.remoteTargetPos.gyOff));
         const lerp = Math.min(1, dt * 24);
         enemy.x += (targetX - enemy.x) * lerp;
@@ -4522,9 +4547,10 @@
         if (!game.active || game.mode !== 'ONLINE') return;
         net.remoteTargetPos = { nx: msg.nx, gyOff: msg.gyOff };
         if (enemy) {
-          enemy.vx = msg.vx;
+          // 舞台左右镜像后，朝向也要取反，否则远端角色动作会朝反方向
+          enemy.vx = -msg.vx;
           enemy.vy = msg.vy;
-          enemy.facing = msg.facing;
+          enemy.facing = -msg.facing;
           enemy.hp = msg.hp;
           enemy.maxHp = msg.maxHp;
           enemy.phase = msg.phase;
@@ -4545,6 +4571,34 @@
             checkRoundEnd();
           }
         }
+      } else if (msg.type === 'CLASH_STATE') {
+        // 领域状态由对端广播，balance 取补数映射到本端视角
+        if (!enemy || !player || !game.active) return;
+        if (msg.phase === 'PRE') {
+          if (game.clashState || game.finisherPreClash) return;
+          game.timeScale = 0.12;
+          game.finisherPreClash = { initiator: enemy, defender: player, timer: msg.timer || 1.8 };
+          showBanner('⏱ 子弹时间！敌人发动领域！快按 [T] 触发对轰！', 1.75);
+        } else if (msg.phase === 'CLASH') {
+          const mirrored = Math.max(0, Math.min(1, 1 - msg.balance));
+          if (game.clashState) {
+            game.clashState.balance = mirrored;
+            game.clashState.timer = msg.timer || 4.5;
+          } else {
+            game.finisherPreClash = null;
+            game.timeScale = 1;
+            game.clashState = { p1: player, p2: enemy, balance: mirrored, timer: msg.timer || 4.5, aiMashTimer: 0.25 };
+            player.state = 'FINISHER'; player.stateTimer = 4.6; player.invuln = 4.6;
+            enemy.state = 'FINISHER'; enemy.stateTimer = 4.6; enemy.invuln = 4.6;
+            showBanner('⚡ 领域对轰！狂按 [T] / 点击屏幕压制对手！ ⚡', 1.6);
+          }
+        } else if (msg.phase === 'NONE') {
+          // 对端领域结束，若本端仍在对轰则收尾（正常结算由本地 timer 自行完成）
+          if (game.finisherPreClash && !game.clashState) {
+            game.finisherPreClash = null;
+            game.timeScale = 1;
+          }
+        }
       } else if (msg.type === 'ACTION') {
         if (!enemy || !player || !game.active) return;
         if (msg.act === 'JUMP') triggerJump(enemy);
@@ -4553,7 +4607,6 @@
         else if (msg.act === 'SKILL1') triggerSkill1(enemy, player);
         else if (msg.act === 'SKILL2') triggerSkill2(enemy, player);
         else if (msg.act === 'ULT') triggerUlt(enemy, player);
-        else if (msg.act === 'FINISHER') triggerFinisher(enemy, player);
         else if (msg.act === 'SPECIAL_S') handleCharacterBSpecialS(enemy, player);
       }
     }
@@ -4767,7 +4820,6 @@
           sendNetMessage({ type: 'ACTION', act: 'ULT' });
         } else if (e.code === 'KeyT') {
           triggerFinisher(player, enemy);
-          sendNetMessage({ type: 'ACTION', act: 'FINISHER' });
         }
 
         if (game.mode === 'PVP' && enemy) {
@@ -4792,7 +4844,6 @@
       canvas.focus({ preventScroll: true });
       if (game.clashState) {
         triggerFinisher(player, enemy);
-        sendNetMessage({ type: 'ACTION', act: 'FINISHER' });
         return;
       }
       if (e.button === 0) {
@@ -4804,7 +4855,6 @@
       if (!game.active || !player) return;
       if (game.clashState) {
         triggerFinisher(player, enemy);
-        sendNetMessage({ type: 'ACTION', act: 'FINISHER' });
       }
     }, { passive: true });
     canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -4821,7 +4871,7 @@
         else if (act === 'skill1') { triggerSkill1(player, enemy); sendNetMessage({ type: 'ACTION', act: 'SKILL1' }); }
         else if (act === 'skill2') { triggerSkill2(player, enemy); sendNetMessage({ type: 'ACTION', act: 'SKILL2' }); }
         else if (act === 'ult') { triggerUlt(player, enemy); sendNetMessage({ type: 'ACTION', act: 'ULT' }); }
-        else if (act === 'finisher') { triggerFinisher(player, enemy); sendNetMessage({ type: 'ACTION', act: 'FINISHER' }); }
+        else if (act === 'finisher') { triggerFinisher(player, enemy); }
       };
       slot.addEventListener('mousedown', handleSlotTrigger);
       slot.addEventListener('touchstart', handleSlotTrigger, { passive: false });
@@ -4972,7 +5022,7 @@
         if (tapAction === 'skill1') { triggerSkill1(player, enemy); sendNetMessage({ type: 'ACTION', act: 'SKILL1' }); }
         if (tapAction === 'skill2') { triggerSkill2(player, enemy); sendNetMessage({ type: 'ACTION', act: 'SKILL2' }); }
         if (tapAction === 'ult') { triggerUlt(player, enemy); sendNetMessage({ type: 'ACTION', act: 'ULT' }); }
-        if (tapAction === 'finisher') { triggerFinisher(player, enemy); sendNetMessage({ type: 'ACTION', act: 'FINISHER' }); }
+        if (tapAction === 'finisher') { triggerFinisher(player, enemy); }
       }, { passive: false });
 
       btn.addEventListener('touchend', e => {
