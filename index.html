@@ -60,14 +60,15 @@
       flex-wrap: wrap;
       justify-content: flex-end;
       gap: 6px;
-      z-index: 30;
+      z-index: 50;
     }
 
     .pixel-btn {
       background: #1e2436;
       color: #f8fafc;
       border: 2px solid #94a3b8;
-      padding: 5px 9px;
+      padding: 6px 11px;
+      min-height: 32px;
       font-size: 11px;
       font-weight: bold;
       cursor: pointer;
@@ -199,6 +200,7 @@
     .net-status-badge {
       color: #38bdf8;
       font-weight: bold;
+      text-align: center;
     }
 
     /* 账号注册/登录与排行榜面板 */
@@ -297,6 +299,12 @@
       background: #2b1420;
     }
 
+    .fighter-box.selected-pick {
+      border-color: #facc15 !important;
+      background: #1f2438 !important;
+      box-shadow: 0 0 14px rgba(250, 204, 21, 0.45), 5px 5px 0 #000;
+    }
+
     .pixel-avatar {
       width: 72px;
       height: 72px;
@@ -376,7 +384,7 @@
     @media (max-height: 460px) {
       .overlay-screen {
         justify-content: flex-start;
-        padding-top: 34px;
+        padding-top: 38px;
       }
       .arcade-tag, .arcade-sub {
         display: none;
@@ -775,12 +783,12 @@
       <input type="file" id="bgmFileInput" accept="audio/*" class="hidden" />
     </div>
 
-    <!-- 底部技能UI与实时冷却倒计时 -->
+    <!-- 底部技能槽与实时冷却显示 -->
     <div id="skillDock" class="hidden">
-      <div class="skill-slot ready" id="slotAttack" data-action="attack">
+      <div class="skill-slot ready" id="slotBasic" data-action="attack">
         <span class="skill-key-badge">J</span>
         <span class="skill-icon">👊</span>
-        <span class="skill-name">体术三连</span>
+        <span class="skill-name">体术连击</span>
       </div>
       <div class="skill-slot ready" id="slotDash" data-action="dash">
         <span class="skill-key-badge">L</span>
@@ -792,7 +800,7 @@
       <div class="skill-slot ready" id="slotSpecialS" data-action="keyS">
         <span class="skill-key-badge">S</span>
         <span class="skill-icon" id="iconSpecialS">🛡️</span>
-        <span class="skill-name" id="nameSpecialS">防御</span>
+        <span class="skill-name" id="nameSpecialS">无下限</span>
         <div class="skill-cd-mask" id="cdMaskS"></div>
         <div class="skill-cd-text hidden" id="cdTextS"></div>
       </div>
@@ -832,21 +840,21 @@
       <h1 class="arcade-title">咒术回战：新宿决战</h1>
       <p class="arcade-sub">三局两胜咒术巅峰对决！双方自由选人（镜像内战 2P 自动反转色）！</p>
 
-      <!-- 账号登录/注册与 GitHub saved/leaderboard.json 同步状态 -->
+      <!-- 账号登录/注册状态栏 -->
       <div class="account-bar" id="accountBar">
         <div id="authGuestForm" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;">
           <span style="color:#facc15;font-weight:bold;">👤 咒术师档案：</span>
           <input id="authUsername" class="account-input" maxlength="16" placeholder="账号(3-16位)" />
           <input id="authPassword" type="password" class="account-input" maxlength="32" placeholder="密码(至少6位)" />
           <button id="btnLogin" tabindex="-1" class="diff-btn active">登录</button>
-          <button id="btnRegister" tabindex="-1" class="diff-btn" style="border-color:#38bdf8;color:#38bdf8;">注册(加盐哈希)</button>
+          <button id="btnRegister" tabindex="-1" class="diff-btn" style="border-color:#38bdf8;color:#38bdf8;">注册</button>
         </div>
         <div id="authLoggedInfo" class="hidden" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;">
           <span style="color:#4ade80;font-weight:bold;">✅ 已登录：<span id="currentUserName"></span></span>
           <span style="color:#facc15;font-weight:bold;">🏆 联机胜场：<span id="currentUserWins">0</span></span>
           <button id="btnLogout" tabindex="-1" class="diff-btn">退出登录</button>
         </div>
-        <span id="authStatusMsg" style="color:#94a3b8;width:100%;text-align:center;">未登录（游客联机胜利不计入排行榜）</span>
+        <span id="authStatusMsg" style="color:#94a3b8;width:100%;text-align:center;">未登录（登录后联机胜利可计入排行榜）</span>
       </div>
 
       <div class="setup-row">
@@ -894,9 +902,13 @@
           <input id="inputRoomCode" class="net-input" maxlength="8" placeholder="输入房间号" />
           <button id="btnJoinRoom" tabindex="-1" class="diff-btn">🔗 加入房间</button>
           <button id="btnCopyInvite" tabindex="-1" class="diff-btn hidden" style="border-color:#38bdf8;color:#38bdf8;">📋 复制邀请链接</button>
+          <button id="btnStartOnlineMatch" tabindex="-1" class="diff-btn active hidden" style="padding:4px 12px;">⚔️ 双方就绪·开始联机</button>
         </div>
         <div class="online-row">
-          <span id="netStatusText" class="net-status-badge">请选择“创建联机房间”或输入好友房间号加入（支持跨平台、同角色反转色内战）</span>
+          <span id="netLobbyPicks" style="color:#facc15;font-weight:bold;"></span>
+        </div>
+        <div class="online-row">
+          <span id="netStatusText" class="net-status-badge">请选择“创建联机房间”或输入好友房间号加入（连上后可自由点击下方卡片切换角色）</span>
         </div>
       </div>
 
@@ -936,7 +948,7 @@
       <div class="controls-panel" id="controlsHintPanel"></div>
     </div>
 
-    <!-- 联机胜利排行榜与 GitHub 仓库存储配置弹窗 -->
+    <!-- 联机胜利排行榜弹窗 -->
     <div id="rankOverlay" class="overlay-screen hidden">
       <div class="rank-modal-card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
@@ -944,7 +956,7 @@
           <button id="btnCloseRank" tabindex="-1" class="pixel-btn">✕ 关闭</button>
         </div>
         <div style="font-size:11px;color:#94a3b8;margin-bottom:8px;">
-          仅统计<b>🌐 在线联机</b>模式下的胜利场数（按胜场从高到低排序），数据自动读写仓库 <code style="color:#38bdf8;">saved/leaderboard.json</code>
+          仅统计<b>🌐 在线联机</b>模式下的胜利场数（按胜场从高到低排序），自动读取仓库 <code style="color:#38bdf8;">saved/leaderboard.json</code>
         </div>
         <table class="rank-table">
           <thead>
@@ -952,24 +964,18 @@
               <th>排名</th>
               <th>咒术师账号</th>
               <th>联机胜场</th>
-              <th>密码安全算法</th>
             </tr>
           </thead>
           <tbody id="rankTableBody">
-            <tr><td colspan="4" style="color:#94a3b8;">正在读取榜单数据...</td></tr>
+            <tr><td colspan="3" style="color:#94a3b8;">正在读取榜单数据...</td></tr>
           </tbody>
         </table>
-        <div style="background:#0f172a;border:1px solid #334155;padding:8px;font-size:11px;margin-bottom:10px;">
-          <div style="color:#38bdf8;font-weight:bold;margin-bottom:4px;">⚙️ GitHub 仓库实时同步配置（写入 saved/leaderboard.json）：</div>
-          <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px;">
-            <input id="ghRepoInput" class="account-input" style="width:170px;" value="SocialDisabled/game" placeholder="用户名/仓库名" />
-            <input id="ghTokenInput" type="password" class="account-input" style="width:190px;" placeholder="GitHub Token (Contents读写)" />
-            <button id="btnSaveGhCfg" tabindex="-1" class="diff-btn active">保存并同步</button>
-          </div>
-          <div id="ghSyncStatus" style="color:#94a3b8;font-size:10.5px;">提示：填写 GitHub Personal Access Token 后，注册与联机胜场将直接提交写入仓库 saved/leaderboard.json。</div>
+        <div id="ghSyncStatus" style="color:#94a3b8;font-size:11px;text-align:center;margin-bottom:10px;">
+          已开启零密钥公开读取模式（无前端密钥暴露风险）
         </div>
-        <div style="text-align:center;">
+        <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;">
           <button id="btnRefreshRank" tabindex="-1" class="action-btn btn-yellow" style="padding:6px 14px;font-size:12px;">🔄 刷新排行榜</button>
+          <button id="btnExportSavedJson" tabindex="-1" class="action-btn btn-slate" style="padding:6px 14px;font-size:12px;">📥 导出 saved/leaderboard.json</button>
         </div>
       </div>
     </div>
@@ -1057,32 +1063,25 @@
       loop: true
     };
 
-    // ==================== 0.5 注册登录（PBKDF2加盐哈希保护）与 GitHub saved/leaderboard.json 排行榜 ====================
+    // ==================== 0.5 账号系统与排行榜（已绑定 Cloudflare Worker 安全中转） ====================
     const AUTH_STORE_KEY = 'jjk_shinjuku_saved_db_v1';
     const AUTH_SESSION_KEY = 'jjk_shinjuku_current_user_v1';
-    const GH_CFG_KEY = 'jjk_shinjuku_gh_cfg_v1';
+    const LEADERBOARD_RELAY_ENDPOINT = 'https://game.2470184726.workers.dev';
+    const GITHUB_PUBLIC_REPO = 'SocialDisabled/game';
+    const GITHUB_SAVED_PATH = 'saved/leaderboard.json';
 
     const accountState = {
       currentUser: null,
       db: {
         version: 1,
         updatedAt: new Date().toISOString(),
-        users: {} // { [username]: { username, salt, hash, iterations, wins, createdAt, updatedAt } }
-      },
-      ghConfig: {
-        repo: 'SocialDisabled/game',
-        token: '',
-        path: 'saved/leaderboard.json'
+        users: {}
       },
       loginFailCount: 0,
       lockUntil: 0
     };
 
     try {
-      const savedCfg = JSON.parse(localStorage.getItem(GH_CFG_KEY) || 'null');
-      if (savedCfg && savedCfg.repo) {
-        accountState.ghConfig = { ...accountState.ghConfig, ...savedCfg };
-      }
       const localDb = JSON.parse(localStorage.getItem(AUTH_STORE_KEY) || 'null');
       if (localDb && localDb.users) {
         accountState.db = localDb;
@@ -1105,8 +1104,7 @@
       return bytes;
     }
 
-    // PBKDF2-SHA256 慢哈希 + 128-bit 随机盐值
-    async function hashPasswordWithSalt(password, saltHex = null, iterations = 100000) {
+    async function hashPasswordWithSalt(password, saltHex = null, iterations = 30000) {
       const enc = new TextEncoder();
       const saltBytes = saltHex ? hexToBuf(saltHex) : crypto.getRandomValues(new Uint8Array(16));
       const keyMaterial = await crypto.subtle.importKey('raw', enc.encode(password), { name: 'PBKDF2' }, false, ['deriveBits']);
@@ -1122,7 +1120,6 @@
       };
     }
 
-    // 常量时间字符串比对，防止时序攻击
     function safeEqualHex(a, b) {
       if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
       let diff = 0;
@@ -1130,20 +1127,6 @@
         diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
       }
       return diff === 0;
-    }
-
-    function utf8ToBase64(str) {
-      const bytes = new TextEncoder().encode(str);
-      let bin = '';
-      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-      return btoa(bin);
-    }
-
-    function base64ToUtf8(b64) {
-      const bin = atob(b64.replace(/\s/g, ''));
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      return new TextDecoder().decode(bytes);
     }
 
     function saveLocalLeaderboardDB() {
@@ -1171,86 +1154,49 @@
     }
 
     async function pullFromGitHubSaved() {
-      const { repo, token, path } = accountState.ghConfig;
       const syncEl = document.getElementById('ghSyncStatus');
-      if (!repo) return;
       try {
-        const headers = { Accept: 'application/vnd.github+json' };
-        if (token) headers.Authorization = `Bearer ${token}`;
-        const apiUrl = `https://api.github.com/repos/${repo}/contents/${path}?t=${Date.now()}`;
-        const res = await fetch(apiUrl, { headers });
+        const rawUrl = `https://raw.githubusercontent.com/${GITHUB_PUBLIC_REPO}/main/${GITHUB_SAVED_PATH}?t=${Date.now()}`;
+        const res = await fetch(rawUrl);
         if (res.ok) {
-          const data = await res.json();
-          if (data && data.content) {
-            const parsed = JSON.parse(base64ToUtf8(data.content));
-            if (parsed && parsed.users) {
-              // 合并云端与本地胜场（取较大胜场防止覆盖）
-              for (const uname in parsed.users) {
-                const remoteU = parsed.users[uname];
-                const localU = accountState.db.users[uname];
-                if (!localU) {
-                  accountState.db.users[uname] = remoteU;
-                } else {
-                  localU.wins = Math.max(localU.wins || 0, remoteU.wins || 0);
-                }
+          const parsed = await res.json();
+          if (parsed && parsed.users) {
+            for (const uname in parsed.users) {
+              const remoteU = parsed.users[uname];
+              const localU = accountState.db.users[uname];
+              if (!localU) {
+                accountState.db.users[uname] = remoteU;
+              } else {
+                localU.wins = Math.max(localU.wins || 0, remoteU.wins || 0);
               }
-              saveLocalLeaderboardDB();
-              if (syncEl) syncEl.textContent = `✅ 已从 GitHub (${repo}/${path}) 同步最新榜单！`;
             }
+            saveLocalLeaderboardDB();
+            if (syncEl) syncEl.textContent = `✅ 已同步最新公开榜单 (${GITHUB_SAVED_PATH})`;
           }
-        } else if (res.status === 404) {
-          if (syncEl) syncEl.textContent = `ℹ️ 仓库中尚未创建 ${path}，首次提交时将自动创建该文件。`;
+        } else {
+          if (syncEl) syncEl.textContent = `ℹ️ 仓库暂无 ${GITHUB_SAVED_PATH}，当前展示本地档案榜单`;
         }
       } catch (_) {
-        if (syncEl) syncEl.textContent = `⚠️ 离线/沙盒模式：当前使用本地缓存榜单（部署至域名后自动连接 GitHub）。`;
+        if (syncEl) syncEl.textContent = `💾 当前已加载本地安全档案榜单`;
       }
       refreshAccountUI();
       renderLeaderboardTable();
     }
 
-    async function pushToGitHubSaved(commitMsg = 'chore: update saved/leaderboard.json') {
+    async function syncSavedRecord(eventType, username) {
       saveLocalLeaderboardDB();
-      const { repo, token, path } = accountState.ghConfig;
-      const syncEl = document.getElementById('ghSyncStatus');
-      if (!repo || !token) {
-        if (syncEl) syncEl.textContent = `💾 数据已加密存入本地；如需自动推送到 GitHub ${path}，请在上方配置 Token。`;
-        return false;
-      }
+      if (!LEADERBOARD_RELAY_ENDPOINT) return;
       try {
-        const headers = {
-          Accept: 'application/vnd.github+json',
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        };
-        const apiUrl = `https://api.github.com/repos/${repo}/contents/${path}`;
-        let sha = undefined;
-        const getRes = await fetch(`${apiUrl}?t=${Date.now()}`, { headers });
-        if (getRes.ok) {
-          const existing = await getRes.json();
-          sha = existing.sha;
-        }
-        const payloadStr = JSON.stringify(buildSavedLeaderboardPayload(), null, 2);
-        const putBody = {
-          message: commitMsg,
-          content: utf8ToBase64(payloadStr)
-        };
-        if (sha) putBody.sha = sha;
-
-        const putRes = await fetch(apiUrl, {
-          method: 'PUT',
-          headers,
-          body: JSON.stringify(putBody)
+        await fetch(LEADERBOARD_RELAY_ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            event: eventType,
+            username,
+            payload: buildSavedLeaderboardPayload()
+          })
         });
-        if (putRes.ok) {
-          if (syncEl) syncEl.textContent = `✅ 已成功写入 GitHub 仓库 ${repo}/${path}！`;
-          return true;
-        } else {
-          if (syncEl) syncEl.textContent = `⚠️ GitHub 写入失败 (HTTP ${putRes.status})，请检查 Token 是否有 Contents 写权限。`;
-        }
-      } catch (err) {
-        if (syncEl) syncEl.textContent = `⚠️ 网络请求受限，已保存在本地缓存。`;
-      }
-      return false;
+      } catch (_) {}
     }
 
     function refreshAccountUI() {
@@ -1265,12 +1211,12 @@
         loggedInfo.classList.remove('hidden');
         document.getElementById('currentUserName').textContent = u.username;
         document.getElementById('currentUserWins').textContent = u.wins || 0;
-        statusMsg.textContent = '🌐 在线联机获胜将自动累加胜场并同步至排行榜';
+        statusMsg.textContent = '🌐 在线联机获胜将自动累加胜场并更新排行榜';
         statusMsg.style.color = '#38bdf8';
       } else {
         guestForm.classList.remove('hidden');
         loggedInfo.classList.add('hidden');
-        statusMsg.textContent = '未登录（游客联机胜利不计入排行榜，密码采用 PBKDF2-SHA256 随机加盐哈希保护）';
+        statusMsg.textContent = '未登录（登录后联机胜利可计入排行榜）';
         statusMsg.style.color = '#94a3b8';
       }
     }
@@ -1280,7 +1226,7 @@
       if (!tbody) return;
       const list = Object.values(accountState.db.users).sort((a, b) => (b.wins || 0) - (a.wins || 0));
       if (list.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="4" style="color:#94a3b8;">暂无上榜咒术师，快注册并赢下首场在线联机吧！</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="3" style="color:#94a3b8;">暂无上榜咒术师，快注册并赢下首场在线联机吧！</td></tr>';
         return;
       }
       tbody.innerHTML = list.map((u, idx) => {
@@ -1293,7 +1239,6 @@
             <td class="${rankClass}">${medal}</td>
             <td class="${rankClass}">${u.username}${isMe}</td>
             <td style="color:#4ade80;font-weight:900;">${u.wins || 0} 胜</td>
-            <td style="color:#94a3b8;font-size:10.5px;">PBKDF2+Salt</td>
           </tr>
         `;
       }).join('');
@@ -1310,18 +1255,17 @@
         return;
       }
       if (password.length < 6) {
-        statusMsg.textContent = '❌ 为保障账号安全，密码长度至少为 6 位';
+        statusMsg.textContent = '❌ 密码长度至少为 6 位';
         statusMsg.style.color = '#ef4444';
         return;
       }
-      await pullFromGitHubSaved();
       if (accountState.db.users[username]) {
-        statusMsg.textContent = '❌ 该账号已被注册，请直接登录或更换用户名';
+        statusMsg.textContent = '❌ 该账号已被注册，请直接登录';
         statusMsg.style.color = '#ef4444';
         return;
       }
 
-      statusMsg.textContent = '🔐 正在生成随机盐值并执行 PBKDF2-SHA256 哈希加密...';
+      statusMsg.textContent = '⏳ 正在创建档案...';
       statusMsg.style.color = '#facc15';
       const { salt, hash, iterations } = await hashPasswordWithSalt(password);
       const nowIso = new Date().toISOString();
@@ -1339,7 +1283,7 @@
       document.getElementById('authPassword').value = '';
       refreshAccountUI();
       renderLeaderboardTable();
-      await pushToGitHubSaved(`feat(saved): register user ${username}`);
+      await syncSavedRecord('REGISTER', username);
     }
 
     async function handleLoginAccount() {
@@ -1347,7 +1291,7 @@
       const statusMsg = document.getElementById('authStatusMsg');
       if (now < accountState.lockUntil) {
         const waitSec = Math.ceil((accountState.lockUntil - now) / 1000);
-        statusMsg.textContent = `⏳ 密码错误次数过多，请 ${waitSec} 秒后再试`;
+        statusMsg.textContent = `⏳ 尝试次数过多，请 ${waitSec} 秒后再试`;
         statusMsg.style.color = '#ef4444';
         return;
       }
@@ -1360,22 +1304,21 @@
         return;
       }
 
-      await pullFromGitHubSaved();
       const userRec = accountState.db.users[username];
       if (!userRec) {
-        statusMsg.textContent = '❌ 账号不存在，请先点击注册';
+        statusMsg.textContent = '❌ 账号不存在，请先注册';
         statusMsg.style.color = '#ef4444';
         return;
       }
 
-      const { hash } = await hashPasswordWithSalt(password, userRec.salt, userRec.iterations || 100000);
+      const { hash } = await hashPasswordWithSalt(password, userRec.salt, userRec.iterations || 30000);
       if (!safeEqualHex(hash, userRec.hash)) {
         accountState.loginFailCount++;
         if (accountState.loginFailCount >= 5) {
           accountState.lockUntil = Date.now() + 30000;
           accountState.loginFailCount = 0;
         }
-        statusMsg.textContent = '❌ 密码验证失败！';
+        statusMsg.textContent = '❌ 账号或密码错误！';
         statusMsg.style.color = '#ef4444';
         return;
       }
@@ -1395,7 +1338,7 @@
       u.updatedAt = new Date().toISOString();
       refreshAccountUI();
       renderLeaderboardTable();
-      await pushToGitHubSaved(`chore(saved): ${u.username} won an online match (${u.wins} wins)`);
+      await syncSavedRecord('WIN', u.username);
     }
 
     // ==================== 1. 复古街机 8-Bit 音效 + 自定义 BGM 双模音频引擎 ====================
@@ -1563,7 +1506,7 @@
       sfx.setCustomBgm(url, volume, true);
     };
 
-    // ==================== 2. 画布初始化、横屏旋转与角色精绘 ====================
+    // ==================== 2. 画布初始化、稳定横屏适配与角色精绘 ====================
     const canvas = document.getElementById('gameCanvas');
     const ctx = canvas.getContext('2d');
     const gameWrapper = document.getElementById('game-wrapper');
@@ -1575,26 +1518,29 @@
     let enemy = null;
 
     const LANDSCAPE_MAX_SHORT_SIDE = 900;
+    let lastOrientationForce = null;
+    let resizeDebounceTimer = null;
 
     function isTouchDevice() {
-      return window.matchMedia('(pointer: coarse)').matches;
+      return window.matchMedia('(pointer: coarse)').matches || ('ontouchstart' in window);
     }
 
     function getViewportSize() {
-      if (window.visualViewport) {
-        return {
-          w: Math.round(window.visualViewport.width),
-          h: Math.round(window.visualViewport.height)
-        };
-      }
-      return { w: window.innerWidth, h: window.innerHeight };
+      const cw = document.documentElement.clientWidth || window.innerWidth;
+      const ch = document.documentElement.clientHeight || window.innerHeight;
+      return { w: Math.round(cw), h: Math.round(ch) };
     }
 
     function shouldForceLandscape() {
       if (!isTouchDevice()) return false;
       const vp = getViewportSize();
-      if (vp.h <= vp.w) return false;
-      return Math.min(vp.w, vp.h) <= LANDSCAPE_MAX_SHORT_SIDE;
+      const diff = vp.h - vp.w;
+      if (Math.abs(diff) < 28 && lastOrientationForce !== null) {
+        return lastOrientationForce;
+      }
+      const next = vp.h > vp.w && Math.min(vp.w, vp.h) <= LANDSCAPE_MAX_SHORT_SIDE;
+      lastOrientationForce = next;
+      return next;
     }
 
     function isLandscapeForced() {
@@ -1642,31 +1588,17 @@
       }
     }
 
-    async function requestLandscapeFullscreen() {
-      if (!isTouchDevice()) return;
-      try {
-        if (!document.fullscreenElement && gameWrapper.requestFullscreen) {
-          await gameWrapper.requestFullscreen().catch(() => {});
-        }
-        if (screen.orientation && screen.orientation.lock) {
-          await screen.orientation.lock('landscape').catch(() => {});
-        }
-      } catch (_) {}
-      setTimeout(resizeCanvas, 120);
+    function scheduleStableResize() {
+      clearTimeout(resizeDebounceTimer);
+      resizeDebounceTimer = setTimeout(resizeCanvas, 110);
     }
 
-    window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('resize', scheduleStableResize);
     window.addEventListener('orientationchange', () => {
-      setTimeout(resizeCanvas, 120);
-      setTimeout(resizeCanvas, 320);
+      lastOrientationForce = null;
+      setTimeout(resizeCanvas, 180);
+      setTimeout(resizeCanvas, 420);
     });
-    if (window.visualViewport) {
-      window.visualViewport.addEventListener('resize', resizeCanvas);
-    }
-    if (typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver(() => resizeCanvas());
-      ro.observe(document.body);
-    }
     resizeCanvas();
 
     const PALETTE = {
@@ -2161,7 +2093,6 @@
           g.stroke();
         }
 
-        // 银白竖发
         g.fillStyle = '#f8fafc';
         for (let i = -7; i <= 7; i++) {
           g.beginPath();
@@ -2172,7 +2103,6 @@
           g.fill();
         }
 
-        // 面部与苍蓝六眼笑颜
         g.fillStyle = '#fed7aa';
         g.beginPath();
         g.ellipse(340, 158, 68, 76, 0, 0, Math.PI * 2);
@@ -2197,7 +2127,6 @@
         g.arc(369, 147, 3, 0, Math.PI * 2);
         g.fill();
 
-        // 自信笑意
         g.strokeStyle = '#7c2d12';
         g.lineWidth = 3.5;
         g.beginPath();
@@ -2215,7 +2144,6 @@
         g.fillStyle = bg;
         g.fillRect(0, 0, 680, 340);
 
-        // 新宿血泊与腰斩分界光痕
         g.fillStyle = 'rgba(185, 28, 28, 0.55)';
         g.beginPath();
         g.ellipse(340, 268, 230, 44, 0, 0, Math.PI * 2);
@@ -2249,7 +2177,6 @@
         g.fillStyle = bg;
         g.fillRect(0, 0, 680, 340);
 
-        // 四臂完全体轮廓
         g.fillStyle = '#fed7aa';
         g.strokeStyle = '#090a0f';
         g.lineWidth = 4;
@@ -2270,7 +2197,6 @@
         g.ellipse(340, 152, 62, 66, 0, 0, Math.PI * 2);
         g.fill();
 
-        // 诅咒魔纹与绯红双瞳
         g.strokeStyle = '#090a0f';
         g.lineWidth = 4;
         g.beginPath();
@@ -2292,7 +2218,6 @@
         g.font = '900 22px monospace';
         g.fillText('TRUE FORM · 受肉完全体宿傩 胜出', 24, 38);
       } else {
-        // SUKUNA_LOSE: “宿坨”泥状残躯名场面
         const bg = g.createLinearGradient(0, 0, 0, 340);
         bg.addColorStop(0, '#111827');
         bg.addColorStop(1, '#030712');
@@ -2306,7 +2231,6 @@
         g.lineTo(460, 295);
         g.stroke();
 
-        // 坍缩为暗红泥状残躯的“宿坨”
         g.fillStyle = '#4c1d24';
         g.beginPath();
         g.ellipse(340, 218, 128, 48, 0, 0, Math.PI * 2);
@@ -2357,6 +2281,7 @@
       round: 1,
       playerWins: 0,
       enemyWins: 0,
+      roundOutcome: null,
       roundPhase: 'FIGHT', // 'FIGHT' | 'KO_SLOWMO' | 'MATCH_OVER'
       phaseTimer: 0,
       hitstop: 0,
@@ -2378,6 +2303,7 @@
       connected: false,
       myPick: 'kaze',
       remotePick: null,
+      lobbyHeartbeat: null,
       syncTimer: 0,
       remoteTargetPos: null
     };
@@ -2679,6 +2605,7 @@
       afterimages = [];
       game.finisherPreClash = null;
       game.clashState = null;
+      game.roundOutcome = null;
       game.roundPhase = 'FIGHT';
       game.timeScale = 1;
       refreshSkillDockLabels();
@@ -2690,7 +2617,6 @@
     function startDuel(p1SelectedType, p2SelectedType = null) {
       sfx.ensure();
       sfx.startBgm();
-      requestLandscapeFullscreen();
 
       const resolvedP1 = p1SelectedType || game.p1Type || 'kaze';
       const resolvedP2 = p2SelectedType || (game.mode === 'ONLINE' && net.remotePick ? net.remotePick : (game.p2Type || (resolvedP1 === 'kaze' ? 'ignis' : 'kaze')));
@@ -2732,7 +2658,6 @@
       }
     }
 
-    // 发动世界斩（仅在召唤魔虚罗瞬间触发一次，后续不再重复触发）
     function launchMahoragaWorldSlash(f, opp, isDeathSlash = false) {
       if (!f || !opp || worldSlashWarning) return false;
       f.state = 'ULT';
@@ -2806,7 +2731,6 @@
       }
     }
 
-    // 分招式独立法轮适应判定（普攻 / Q苍 / E赫）
     function hitMahoragaWithMove(attacker, defender, moveKey, rawDamage, hitX, hitY, hitRadius = 68) {
       if (!defender || !defender.beast || defender.beast.invuln > 0) return false;
       const b = defender.beast;
@@ -3303,6 +3227,39 @@
       }
     }
 
+    function finishMatch() {
+      const p1Won = game.playerWins >= 2;
+      const champion = p1Won ? player : enemy;
+      const isGojoChamp = champion.type === 'kaze';
+
+      if (p1Won) {
+        const sceneKey = isGojoChamp ? 'GOJO_WIN' : 'SUKUNA_WIN';
+        const quote = isGojoChamp
+          ? '「宿傩啊，我大概明天就会忘记你吧。」'
+          : '「五条悟，我大概很久都不会忘记你吧。」';
+        openMatchKoScreen(
+          `1P (${player.name}) 获胜！`,
+          `最终比分 ${game.playerWins} : ${game.enemyWins}`,
+          sceneKey,
+          quote,
+          'P1'
+        );
+      } else {
+        const isP1Gojo = player.type === 'kaze';
+        const sceneKey = isP1Gojo ? 'GOJO_LOSE' : 'SUKUNA_LOSE';
+        const quote = isP1Gojo
+          ? '「没能让宿傩大人尽兴，真是抱歉啊。」'
+          : '「给你了……空间斩不死……」';
+        openMatchKoScreen(
+          `2P (${enemy.name}) 获胜！`,
+          `最终比分 ${game.playerWins} : ${game.enemyWins}`,
+          sceneKey,
+          quote,
+          'P2'
+        );
+      }
+    }
+
     function checkRoundEnd() {
       if (!player || !enemy || game.roundPhase !== 'FIGHT') return;
       const pDead = player.hp <= 0;
@@ -3322,169 +3279,32 @@
       } else if (eDead) {
         game.playerWins++;
         game.roundOutcome = 'P1_WIN';
-        showBanner(`ROUND ${game.round} · 1P (${enemy.name ? player.name : '1P'}) 胜利！`, 1.4);
+        showBanner(`ROUND ${game.round} · 1P (${player.name}) 胜利！`, 1.4);
       } else {
         game.enemyWins++;
         game.roundOutcome = 'P2_WIN';
         showBanner(`ROUND ${game.round} · 2P (${enemy.name}) 胜利！`, 1.4);
       }
-    }
 
-    function finishMatch() {
-      const scoreText = `最终比分 1P ${game.playerWins} : ${game.enemyWins} 2P`;
-      if (game.roundOutcome === 'DRAW' && game.playerWins < 2 && game.enemyWins < 2) {
-        openMatchKoScreen(
-          'DOUBLE K.O. · 平局双负',
-          `${scoreText} · 双方同时倒下，本局均计负！`,
-          'GOJO_LOSE',
-          '「胜负已分？不，这只是倒下的瞬间。」',
-          'DRAW'
-        );
-        return;
-      }
-
-      const p1Won = game.playerWins >= 2;
-      if (p1Won) {
-        const isGojo = player.type === 'kaze';
-        openMatchKoScreen(
-          game.mode === 'PVP' ? '1P PLAYER WINS!' : 'VICTORY!',
-          scoreText,
-          isGojo ? 'GOJO_WIN' : 'SUKUNA_WIN',
-          isGojo ? '「宿傩啊，我大概明天就会忘记你吧。」' : '「五条悟，我大概很久都不会忘记你吧。」',
-          'P1'
-        );
-      } else {
-        const isGojo = player.type === 'kaze';
-        openMatchKoScreen(
-          game.mode === 'PVP' ? '2P PLAYER WINS!' : 'DEFEAT...',
-          scoreText,
-          isGojo ? 'GOJO_LOSE' : 'SUKUNA_LOSE',
-          isGojo ? '「没能让宿傩大人尽兴，真是抱歉啊。」' : '「给你了……空间斩不死……」',
-          'P2'
-        );
+      if (game.mode === 'ONLINE' && net.role === 'HOST') {
+        sendNetMessage({
+          type: 'ROUND_SYNC',
+          playerWins: game.playerWins,
+          enemyWins: game.enemyWins,
+          roundOutcome: game.roundOutcome
+        });
       }
     }
 
-    // ==================== 7. AI 对手逻辑 ====================
-    function updateEnemyAI(dt) {
-      if (!enemy || !player || game.mode !== 'PVE' || game.roundPhase !== 'FIGHT') return;
-
-      if (game.clashState) {
-        const mashRate = { EASY: 0.44, NORMAL: 0.29, HARD: 0.21 }[game.aiDiff];
-        game.clashState.aiMashTimer -= dt;
-        if (game.clashState.aiMashTimer <= 0) {
-          game.clashState.aiMashTimer = mashRate * (0.85 + Math.random() * 0.3);
-          triggerFinisher(enemy, player);
-        }
-        return;
-      }
-
-      if (game.finisherPreClash && game.finisherPreClash.defender === enemy) {
-        const clashProb = { EASY: 0.35, NORMAL: 0.65, HARD: 0.88 }[game.aiDiff];
-        if (Math.random() < clashProb * dt * 2.5) {
-          triggerFinisher(enemy, player);
-          return;
-        }
-      }
-
-      if (worldSlashWarning && worldSlashWarning.target === enemy && enemy.extremeJumpDodgeTimer <= 0 && enemy.extremeDashDodgeTimer <= 0) {
-        const dodgeProb = { EASY: 0.25, NORMAL: 0.65, HARD: 0.92 }[game.aiDiff];
-        if (Math.random() < dodgeProb * dt * 4) {
-          if (enemy.dashCooldown <= 0 && Math.random() < 0.5) {
-            triggerDash(enemy);
-          } else if (enemy.onGround) {
-            triggerJump(enemy);
-          }
-        }
-      }
-
-      if (enemy.hitstun > 0 || enemy.state === 'FINISHER') return;
-
-      const dx = player.x - enemy.x;
-      const dist = Math.abs(dx);
-      const dir = dx >= 0 ? 1 : -1;
-
-      const diffCfg = {
-        EASY:   { interval: 0.56, aggro: 0.45 },
-        NORMAL: { interval: 0.35, aggro: 0.68 },
-        HARD:   { interval: 0.22, aggro: 0.86 }
-      }[game.aiDiff];
-
-      enemy.aiDecisionTimer -= dt;
-      if (enemy.aiDecisionTimer <= 0) {
-        enemy.aiDecisionTimer = diffCfg.interval * (0.8 + Math.random() * 0.45);
-        enemy.isGuarding = false;
-
-        if (enemy.type === 'ignis' && enemy.passiveEnergy >= 200 && !enemy.beast) {
-          enemy.facing = dir;
-          if (handleCharacterBSpecialS(enemy, player)) return;
-        }
-
-        if (player.invuln > 0.2 || player.x < 95 || player.x > width - 95) {
-          enemy.aiAction = 'RETREAT';
-          return;
-        }
-
-        const roll = Math.random();
-        if (enemy.finisherCooldown <= 0 && roll < 0.16 * diffCfg.aggro) {
-          enemy.facing = dir;
-          triggerFinisher(enemy, player);
-          return;
-        }
-        if (enemy.ultCooldown <= 0 && roll < 0.28 * diffCfg.aggro) {
-          enemy.facing = dir;
-          triggerUlt(enemy, player);
-          return;
-        }
-        if (enemy.skill1Cooldown <= 0 && roll < 0.44 * diffCfg.aggro) {
-          enemy.facing = dir;
-          triggerSkill1(enemy, player);
-          return;
-        }
-        if (enemy.skill2Cooldown <= 0 && roll < 0.58 * diffCfg.aggro) {
-          enemy.facing = dir;
-          triggerSkill2(enemy, player);
-          return;
-        }
-
-        if (dist > 110) {
-          enemy.aiAction = 'APPROACH';
-        } else {
-          if (roll < diffCfg.aggro) {
-            enemy.facing = dir;
-            triggerAttack(enemy);
-            enemy.aiAction = 'HOLD';
-          } else if (roll < 0.86) {
-            enemy.aiAction = 'RETREAT';
-          } else {
-            enemy.isGuarding = true;
-            enemy.aiAction = 'HOLD';
-          }
-        }
-      }
-
-      if (enemy.state === 'IDLE' || enemy.state === 'RUN' || enemy.state === 'JUMP') {
-        if (enemy.aiAction === 'APPROACH') {
-          enemy.facing = dir;
-          enemy.vx = dir * enemy.speed * 0.88;
-        } else if (enemy.aiAction === 'RETREAT') {
-          const backDir = -dir;
-          if ((backDir < 0 && enemy.x > 90) || (backDir > 0 && enemy.x < width - 90)) {
-            enemy.vx = backDir * enemy.speed * 0.78;
-          } else {
-            enemy.vx = 0;
-          }
-        } else {
-          enemy.vx = 0;
-        }
-      }
-    }
-
-    // ==================== 8. 单体物理、动作帧与判定更新 ====================
+    // ==================== 7. 角色物理步进、AI 与网络状态同步 ====================
     function stepFighter(f, opp, dt) {
       if (!f) return;
 
+      f.displayHp += (f.hp - f.displayHp) * Math.min(1, dt * 12);
       f.animTimer += dt;
+      f.squashX += (1 - f.squashX) * Math.min(1, dt * 14);
+      f.squashY += (1 - f.squashY) * Math.min(1, dt * 14);
+
       if (f.dashCooldown > 0) f.dashCooldown = Math.max(0, f.dashCooldown - dt);
       if (f.skill1Cooldown > 0) f.skill1Cooldown = Math.max(0, f.skill1Cooldown - dt);
       if (f.skill2Cooldown > 0) f.skill2Cooldown = Math.max(0, f.skill2Cooldown - dt);
@@ -3501,747 +3321,210 @@
         if (f.hurtComboResetTimer <= 0) f.hurtComboCount = 0;
       }
 
-      // 八握剑异戒神将·魔虚罗辅助攻击与移动逻辑
-      if (f.beast && opp && !game.clashState) {
-        const b = f.beast;
-        b.animTimer += dt;
-        if (b.hitFlashTimer > 0) b.hitFlashTimer = Math.max(0, b.hitFlashTimer - dt);
-        if (b.wheelSpinTimer > 0) b.wheelSpinTimer = Math.max(0, b.wheelSpinTimer - dt);
-        if (b.invuln > 0) b.invuln = Math.max(0, b.invuln - dt);
-
-        const desiredX = opp.x - (opp.x >= b.x ? 66 : -66);
-        const clampedTargetX = Math.max(68, Math.min(width - 68, desiredX));
-        b.x += (clampedTargetX - b.x) * Math.min(1, dt * 3.8);
-        b.y = groundY;
-
-        b.attackTimer -= dt;
-        if (b.attackTimer <= 0) {
-          b.attackTimer = 0.75;
-          sfx.playSwing();
-          slashArcs.push({
-            x: opp.x,
-            y: opp.y - 46,
-            facing: opp.x >= b.x ? 1 : -1,
-            step: 3,
-            color: '#facc15',
-            life: 0.22,
-            maxLife: 0.22
-          });
-          if (Math.abs(opp.x - b.x) < 165) {
-            dealDamage(f, opp, 18, (opp.x >= b.x ? 1 : -1) * 140, -110, false, false, 'MAHORAGA_SWORD');
-          }
-        }
-      }
-
-      f.squashX += (1 - f.squashX) * Math.min(1, dt * 16);
-      f.squashY += (1 - f.squashY) * Math.min(1, dt * 16);
-
       if (f.hitstun > 0) {
-        f.hitstun -= dt;
-        if (f.hitstun <= 0) {
-          f.hitstun = 0;
+        f.hitstun = Math.max(0, f.hitstun - dt);
+        f.isGuarding = false;
+        if (f.hitstun <= 0 && f.state === 'HURT') {
           f.state = f.onGround ? 'IDLE' : 'JUMP';
         }
       }
 
-      if (f.stateTimer > 0 && !game.clashState) {
-        f.stateTimer -= dt;
-        if (f.stateTimer <= 0) {
-          f.stateTimer = 0;
+      if (f.stateTimer > 0) {
+        f.stateTimer = Math.max(0, f.stateTimer - dt);
+        if (f.stateTimer <= 0 && ['ATTACK', 'DASH', 'SKILL1', 'SKILL2', 'ULT', 'FINISHER'].includes(f.state)) {
           f.state = f.onGround ? 'IDLE' : 'JUMP';
         }
       }
 
-      const isHumanControlled = f.isPlayer || f.isPlayer2;
-      if (isHumanControlled && game.roundPhase === 'FIGHT' && !game.clashState) {
-        const joyLeft = f.isPlayer && joystickInput.active && joystickInput.x < -0.25;
-        const joyRight = f.isPlayer && joystickInput.active && joystickInput.x > 0.25;
+      if (f.isPlayer && game.roundPhase === 'FIGHT' && f.hitstun <= 0 && !['DASH', 'FINISHER'].includes(f.state)) {
+        let moveDir = 0;
+        if (keys['KeyA'] || (game.mode === 'PVE' && keys['ArrowLeft'])) moveDir -= 1;
+        if (keys['KeyD'] || (game.mode === 'PVE' && keys['ArrowRight'])) moveDir += 1;
+        if (Math.abs(joystickInput.x) > 0.22) {
+          moveDir = joystickInput.x > 0 ? 1 : -1;
+        }
 
-        const leftHeld = f.isPlayer
-          ? (keys['KeyA'] || joyLeft || (game.mode === 'PVE' && keys['ArrowLeft']))
-          : keys['ArrowLeft'];
-        const rightHeld = f.isPlayer
-          ? (keys['KeyD'] || joyRight || (game.mode === 'PVE' && keys['ArrowRight']))
-          : keys['ArrowRight'];
-        const guardHeld = f.isPlayer
-          ? (keys['KeyS'] || (game.mode === 'PVE' && keys['ArrowDown']))
-          : keys['ArrowDown'];
+        const guardPressed = Boolean(keys['KeyS'] || (game.mode === 'PVE' && keys['ArrowDown']) || joystickInput.y > 0.58);
+        f.isGuarding = guardPressed && f.onGround && f.state !== 'ATTACK' && f.type === 'kaze';
 
-        if (f.hitstun <= 0 && (f.state === 'IDLE' || f.state === 'RUN' || f.state === 'JUMP')) {
-          f.isGuarding = Boolean(guardHeld && f.onGround);
-
-          if (f.isGuarding) {
-            f.vx = 0;
-            if (leftHeld) f.facing = -1;
-            if (rightHeld) f.facing = 1;
-          } else if (leftHeld && !rightHeld) {
-            f.facing = -1;
-            f.vx = -f.speed;
-            if (f.onGround) f.state = 'RUN';
-          } else if (rightHeld && !leftHeld) {
-            f.facing = 1;
-            f.vx = f.speed;
-            if (f.onGround) f.state = 'RUN';
+        if (f.isGuarding) {
+          f.vx *= 0.7;
+          f.state = 'GUARD';
+        } else if (f.state !== 'ATTACK') {
+          if (moveDir !== 0) {
+            f.vx = moveDir * f.speed;
+            f.facing = moveDir;
+            if (f.onGround && !['SKILL1', 'SKILL2', 'ULT'].includes(f.state)) {
+              f.state = 'RUN';
+            }
           } else {
-            f.vx = 0;
-            if (f.onGround) f.state = 'IDLE';
+            f.vx *= 0.72;
+            if (Math.abs(f.vx) < 8) f.vx = 0;
+            if (f.onGround && !['SKILL1', 'SKILL2', 'ULT'].includes(f.state)) {
+              f.state = 'IDLE';
+            }
           }
         }
-      } else if (!isHumanControlled && f.hitstun <= 0 && (f.state === 'IDLE' || f.state === 'RUN')) {
-        f.state = Math.abs(f.vx) > 15 ? 'RUN' : 'IDLE';
-      }
+      } else if (!f.isPlayer && f.isPlayer2 && game.roundPhase === 'FIGHT' && f.hitstun <= 0 && !['DASH', 'FINISHER'].includes(f.state)) {
+        let moveDir = 0;
+        if (keys['ArrowLeft']) moveDir -= 1;
+        if (keys['ArrowRight']) moveDir += 1;
+        const guardPressed = Boolean(keys['ArrowDown']);
+        f.isGuarding = guardPressed && f.onGround && f.state !== 'ATTACK' && f.type === 'kaze';
 
-      if (f.state === 'ATTACK' && f.stateTimer < 0.16 && opp) {
-        const reach = f.type === 'kaze' ? 98 : 88;
-        const dx = (opp.x - f.x) * f.facing;
-        if (!f.hasHitThisSwing && dx > -16 && dx < reach && Math.abs(opp.y - f.y) < 76) {
-          f.hasHitThisSwing = true;
-          const dmg = f.comboStep === 3 ? 22 : (f.comboStep === 2 ? 15 : 12);
-          const kx = f.comboStep === 3 ? 280 : 120;
-          const ky = f.comboStep === 3 ? -260 : 0;
-          dealDamage(f, opp, dmg, kx, ky, false, false, 'BASIC');
-        }
-        if (!f.hasHitBeastThisSwing && opp.beast) {
-          const hitCenterX = f.x + f.facing * (reach * 0.65);
-          const hitCenterY = f.y - 54;
-          if (hitMahoragaWithMove(f, opp, 'BASIC', 18, hitCenterX, hitCenterY, 76)) {
-            f.hasHitBeastThisSwing = true;
+        if (f.isGuarding) {
+          f.vx *= 0.7;
+          f.state = 'GUARD';
+        } else if (f.state !== 'ATTACK') {
+          if (moveDir !== 0) {
+            f.vx = moveDir * f.speed;
+            f.facing = moveDir;
+            if (f.onGround && !['SKILL1', 'SKILL2', 'ULT'].includes(f.state)) f.state = 'RUN';
+          } else {
+            f.vx *= 0.72;
+            if (Math.abs(f.vx) < 8) f.vx = 0;
+            if (f.onGround && !['SKILL1', 'SKILL2', 'ULT'].includes(f.state)) f.state = 'IDLE';
           }
         }
+      } else if (f.state === 'DASH') {
+        // 冲刺保持高速水平位移
+      } else {
+        f.vx *= 0.84;
       }
 
       if (!f.onGround) {
-        f.vy += 1560 * dt;
+        f.vy += 1550 * dt;
       }
 
       f.x += f.vx * dt;
       f.y += f.vy * dt;
 
-      if (f.onGround && (f.hitstun > 0 || f.state === 'ATTACK')) {
-        f.vx *= Math.pow(0.01, dt);
-      }
-
-      f.x = Math.max(44, Math.min(width - 44, f.x));
-      if (f.y < 140) {
-        f.y = 140;
-        if (f.vy < 0) f.vy = 0;
+      if (f.x < 44) {
+        f.x = 44;
+        if (f.vx < 0) f.vx = 0;
+      } else if (f.x > width - 44) {
+        f.x = width - 44;
+        if (f.vx > 0) f.vx = 0;
       }
 
       if (f.y >= groundY) {
-        if (!f.onGround && f.vy > 180) {
+        if (!f.onGround) {
           f.squashX = 1.22;
           f.squashY = 0.82;
-          spawnPixelBurst(f.x, groundY, '#64748b', 5, 110);
         }
         f.y = groundY;
         f.vy = 0;
         f.onGround = true;
         f.jumpsLeft = 2;
       }
-    }
 
-    function resolveFrameKey(f) {
-      if (f.hitstun > 0 || f.state === 'HURT') return 'hurt';
-      if (f.isGuarding) return 'guard';
-      if (f.state === 'DASH') return 'dash';
-      if (f.state === 'ULT' || f.state === 'FINISHER') return 'atk2';
-      if (f.state === 'SKILL1' || f.state === 'SKILL2') return 'atk1';
-      if (f.state === 'ATTACK') {
-        if (f.comboStep === 1) return 'atk1';
-        if (f.comboStep === 2) return 'atk2';
-        return 'atk3';
-      }
-      if (!f.onGround) return f.vy < 0 ? 'jump' : 'fall';
-      if (f.state === 'RUN') {
-        const idx = Math.floor(f.animTimer * 12) % 4;
-        return `run${idx}`;
-      }
-      const idleIdx = Math.floor(f.animTimer * 3.2) % 2;
-      return `idle${idleIdx}`;
-    }
+      // 近战普攻判定（命中对手与对手召唤的魔虚罗）
+      if (f.state === 'ATTACK' && opp) {
+        const hitX = f.x + f.facing * 52;
+        const hitY = f.y - 46;
+        const baseDmg = f.comboStep === 3 ? 16 : (f.comboStep === 2 ? 12 : 9);
 
-    function getFighterSprite(f, frameKey) {
-      const setObj = SPRITES[f.type];
-      if (f.hitFlashTimer > 0) {
-        return f.phase === 2 ? setObj.trueFlash[frameKey] : setObj.flash[frameKey];
-      }
-      if (f.useInvert) {
-        return f.phase === 2 ? setObj.trueInvert[frameKey] : setObj.invert[frameKey];
-      }
-      return f.phase === 2 ? setObj.trueNormal[frameKey] : setObj.normal[frameKey];
-    }
-
-    // ==================== 9. 像素舞台、特效与街机 HUD 渲染 ====================
-    function drawBackground() {
-      const isFinal = game.round === 3;
-      const grad = ctx.createLinearGradient(0, 0, 0, groundY);
-      if (isFinal) {
-        grad.addColorStop(0, '#1f0913');
-        grad.addColorStop(0.6, '#3b1122');
-        grad.addColorStop(1, '#120914');
-      } else {
-        grad.addColorStop(0, '#0a0f1f');
-        grad.addColorStop(0.65, '#131c36');
-        grad.addColorStop(1, '#0c1222');
-      }
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, width, groundY);
-
-      const camOffset = player && enemy ? ((player.x + enemy.x) * 0.5 - width * 0.5) * 0.08 : 0;
-      ctx.fillStyle = isFinal ? 'rgba(244, 63, 94, 0.25)' : 'rgba(250, 204, 21, 0.2)';
-      ctx.beginPath();
-      ctx.arc(width * 0.5 - camOffset * 0.4, Math.min(155, groundY * 0.35), 52, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = isFinal ? '#16060d' : '#080c18';
-      const towerX = width * 0.5 - camOffset;
-      ctx.fillRect(towerX - 38, groundY - 170, 76, 170);
-      for (let tier = 0; tier < 4; tier++) {
-        const ty = groundY - 52 - tier * 38;
-        const tw = 112 - tier * 15;
-        ctx.fillRect(towerX - tw * 0.5, ty, tw, 11);
-      }
-
-      ambientParticles.forEach(p => {
-        ctx.fillStyle = isFinal ? 'rgba(251, 146, 60, 0.7)' : 'rgba(244, 114, 182, 0.55)';
-        ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
-      });
-
-      ctx.fillStyle = '#1e293b';
-      ctx.fillRect(0, groundY, width, height - groundY);
-      ctx.fillStyle = isFinal ? '#fb7185' : '#38bdf8';
-      ctx.fillRect(0, groundY, width, 4);
-
-      ctx.fillStyle = '#0f172a';
-      for (let gx = 0; gx < width; gx += 48) {
-        ctx.fillRect(gx, groundY + 12, 36, 14);
-        ctx.fillRect(gx + 24, groundY + 34, 36, 14);
-      }
-    }
-
-    function drawFighter(f) {
-      if (!f) return;
-
-      if (f.type === 'kaze') {
-        ctx.save();
-        ctx.strokeStyle = f.useInvert ? 'rgba(244, 114, 182, 0.42)' : 'rgba(56, 189, 248, 0.35)';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([6, 4]);
-        ctx.beginPath();
-        ctx.arc(f.x, f.y - 48, 44 + Math.sin(performance.now() * 0.006) * 2, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      if (f.type === 'ignis' && f.phase === 2) {
-        ctx.save();
-        const pulse = Math.sin(performance.now() * 0.01) * 4;
-        ctx.strokeStyle = f.useInvert ? 'rgba(56, 189, 248, 0.55)' : 'rgba(239, 68, 68, 0.55)';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(f.x, f.y - 48, 46 + pulse, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      const heightRatio = Math.max(0.25, 1 - (groundY - f.y) / 280);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-      ctx.beginPath();
-      ctx.ellipse(f.x, groundY + 3, 28 * heightRatio, 7 * heightRatio, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      const scale = 2.75;
-      const frameKey = resolveFrameKey(f);
-      const img = getFighterSprite(f, frameKey) || SPRITES[f.type].normal.idle0;
-      const isAttackingPose = ['ATTACK', 'SKILL1', 'SKILL2', 'ULT', 'FINISHER'].includes(f.state);
-
-      ctx.save();
-      ctx.translate(Math.round(f.x), Math.round(f.y));
-      if (f.invuln > 0 && Math.floor(performance.now() / 45) % 2 === 0) {
-        ctx.globalAlpha = 0.55;
-      }
-      ctx.scale(f.facing * scale * f.squashX, scale * f.squashY);
-
-      if (f.type === 'ignis' && f.phase === 2) {
-        const armSwing = isAttackingPose ? 4 : Math.round(Math.sin(f.animTimer * 8) * 1.5);
-        const bx = isAttackingPose ? 6 + armSwing : -13 - armSwing;
-        const by = isAttackingPose ? -18 : -16;
-        ctx.fillStyle = '#090a0f';
-        ctx.fillRect(bx - 1, by - 1, 9, 5);
-        ctx.fillStyle = '#fed7aa';
-        ctx.fillRect(bx, by, 7, 3);
-        ctx.fillStyle = '#090a0f';
-        ctx.fillRect(bx + 2, by, 2, 3);
-        ctx.fillStyle = f.useInvert ? '#38bdf8' : '#dc2626';
-        ctx.fillRect(isAttackingPose ? bx + 5 : bx, by, 2, 3);
-      }
-
-      ctx.drawImage(img, -16, -33);
-
-      if (f.type === 'ignis' && f.phase === 2) {
-        const frontSwing = isAttackingPose ? 5 : Math.round(Math.cos(f.animTimer * 8) * 1.5);
-        const fx = isAttackingPose ? 7 + frontSwing : 5 + frontSwing;
-        const fy = isAttackingPose ? -12 : -11;
-        ctx.fillStyle = '#090a0f';
-        ctx.fillRect(fx - 1, fy - 1, 10, 5);
-        ctx.fillStyle = '#fdba74';
-        ctx.fillRect(fx, fy, 8, 3);
-        ctx.fillStyle = '#090a0f';
-        ctx.fillRect(fx + 3, fy, 2, 3);
-        ctx.fillStyle = '#facc15';
-        ctx.fillRect(fx + 6, fy, 2, 3);
-      }
-
-      ctx.restore();
-
-      if (f.isGuarding) {
-        ctx.save();
-        ctx.strokeStyle = f.themeColor;
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(f.x + f.facing * 22, f.y - 46, 36, -Math.PI * 0.4, Math.PI * 0.4);
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      if (f.type === 'ignis' && f.passiveEnergy >= 200 && !f.beast) {
-        ctx.save();
-        ctx.fillStyle = '#facc15';
-        ctx.font = 'bold 12px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText('☸ 按 [S] 召唤八握剑魔虚罗!', f.x, f.y - 114);
-        ctx.restore();
-      }
-
-      // 绘制巨型八握剑异戒神将·魔虚罗 + 独立血条 + 八握剑法轮
-      if (f.beast) {
-        const b = f.beast;
-        const targetObj = f === player ? enemy : player;
-        const bFacing = targetObj && targetObj.x >= b.x ? 1 : -1;
-
-        ctx.save();
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-        ctx.beginPath();
-        ctx.ellipse(b.x, groundY + 4, 46, 10, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-
-        ctx.save();
-        ctx.translate(Math.round(b.x), Math.round(b.y));
-        if (b.hitFlashTimer > 0) {
-          ctx.filter = 'brightness(3)';
-        }
-        ctx.scale(bFacing * 4.3, 4.3);
-        ctx.drawImage(f.useInvert ? MAHORAGA_INVERT_SPRITE : MAHORAGA_SPRITE, -14, -28);
-
-        // 右臂退魔之剑咒文刃光
-        ctx.strokeStyle = '#facc15';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(9, -15);
-        ctx.lineTo(17, -23);
-        ctx.stroke();
-        ctx.restore();
-
-        // 头顶八握剑法轮（8根辐射轮辐 + 外端圆珠）
-        const wheelCenterY = b.y - 138;
-        ctx.save();
-        ctx.translate(Math.round(b.x), Math.round(wheelCenterY));
-        const wheelAngle = b.wheelSpinTimer > 0
-          ? performance.now() * 0.025
-          : performance.now() * 0.0022;
-        ctx.rotate(wheelAngle);
-        ctx.strokeStyle = b.wheelSpinTimer > 0 ? '#ffffff' : '#facc15';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(0, 0, 15, 0, Math.PI * 2);
-        ctx.stroke();
-        for (let k = 0; k < 8; k++) {
-          const ang = (k * Math.PI) / 4;
-          const rx = Math.cos(ang) * 15;
-          const ry = Math.sin(ang) * 15;
-          ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.lineTo(rx, ry);
-          ctx.stroke();
-          ctx.fillStyle = '#facc15';
-          ctx.beginPath();
-          ctx.arc(rx, ry, 2.5, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.restore();
-
-        // 魔虚罗独立血条与分招式免疫状态
-        const mBarW = 86;
-        const mBarH = 7;
-        const mBarX = b.x - mBarW * 0.5;
-        const mBarY = b.y - 166;
-        const mRatio = Math.max(0, b.hp / b.maxHp);
-        ctx.save();
-        ctx.fillStyle = '#090d16';
-        ctx.fillRect(mBarX, mBarY, mBarW, mBarH);
-        ctx.fillStyle = '#f8fafc';
-        ctx.fillRect(mBarX, mBarY, mBarW * mRatio, mBarH);
-        ctx.strokeStyle = '#facc15';
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(mBarX, mBarY, mBarW, mBarH);
-
-        const immList = [];
-        if (b.immuneMoves.BASIC) immList.push('普攻');
-        if (b.immuneMoves.Q) immList.push('苍');
-        if (b.immuneMoves.E) immList.push('赫');
-        ctx.fillStyle = immList.length > 0 ? '#facc15' : '#cbd5e1';
-        ctx.font = 'bold 10px monospace';
-        ctx.textAlign = 'center';
-        const statusTxt = immList.length > 0
-          ? `魔虚罗 ${Math.ceil(b.hp)} | 免疫:${immList.join('/')}`
-          : `魔虚罗 ${Math.ceil(b.hp)}/${b.maxHp}`;
-        ctx.fillText(statusTxt, b.x, mBarY - 4);
-        ctx.restore();
-      }
-    }
-
-    function drawEffects() {
-      if (game.finisherPreClash) {
-        ctx.save();
-        ctx.fillStyle = 'rgba(2, 6, 23, 0.36)';
-        ctx.fillRect(0, 0, width, height);
-        ctx.restore();
-      }
-
-      afterimages.forEach(ai => {
-        const setObj = SPRITES[ai.type];
-        const img = ai.useInvert
-          ? (ai.phase === 2 ? setObj.trueInvert[ai.frameKey] : setObj.invert[ai.frameKey])
-          : (ai.phase === 2 ? setObj.trueNormal[ai.frameKey] : setObj.normal[ai.frameKey]);
-        ctx.save();
-        ctx.globalAlpha = (ai.life / ai.maxLife) * 0.45;
-        ctx.translate(Math.round(ai.x), Math.round(ai.y));
-        ctx.scale(ai.facing * 2.75, 2.75);
-        ctx.drawImage(img || setObj.normal.idle0, -16, -33);
-        ctx.restore();
-      });
-
-      screenFlashes.forEach(sf => {
-        const alpha = (sf.timer / sf.maxTimer) * 0.45;
-        ctx.save();
-        ctx.fillStyle = sf.kind === 'PURPLE_ALL'
-          ? `rgba(192, 132, 252, ${alpha})`
-          : `rgba(249, 115, 22, ${alpha})`;
-        ctx.fillRect(0, 0, width, height);
-        ctx.restore();
-      });
-
-      if (activeShrine) {
-        ctx.save();
-        ctx.translate(Math.round(activeShrine.x), Math.round(activeShrine.y));
-        ctx.scale(4.5, 4.5);
-        ctx.drawImage(SHRINE_SPRITE, -20, -23);
-        ctx.restore();
-      }
-
-      slashArcs.forEach(s => {
-        const ratio = s.life / s.maxLife;
-        ctx.save();
-        ctx.strokeStyle = s.color;
-        ctx.globalAlpha = ratio;
-        ctx.lineWidth = s.step === 3 ? 8 : 5;
-        ctx.beginPath();
-        const startA = s.facing > 0 ? -0.9 : Math.PI - 0.9;
-        const endA = s.facing > 0 ? 0.9 : Math.PI + 0.9;
-        ctx.arc(s.x - s.facing * 18, s.y, s.step === 3 ? 52 : 38, startA, endA);
-        ctx.stroke();
-        ctx.restore();
-      });
-
-      orbs.forEach(o => {
-        ctx.save();
-        if (o.kind === 'BLUE') {
-          ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.arc(o.x, o.y, o.pullRadius * (0.4 + 0.6 * ((performance.now() * 0.002) % 1)), 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.fillStyle = '#0284c7';
-          ctx.beginPath();
-          ctx.arc(o.x, o.y, o.radius, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#bae6fd';
-          ctx.beginPath();
-          ctx.arc(o.x, o.y, o.radius * 0.55, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (o.kind === 'RED') {
-          ctx.fillStyle = '#e11d48';
-          ctx.beginPath();
-          ctx.arc(o.x, o.y, o.radius, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#fecdd3';
-          ctx.beginPath();
-          ctx.arc(o.x, o.y, o.radius * 0.5, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (o.kind === 'FUSION_PURPLE') {
-          const prog = Math.min(1, o.timer / o.mergeDuration);
-          const sep = (1 - prog) * 75;
-          if (prog < 1) {
-            ctx.fillStyle = '#38bdf8';
-            ctx.beginPath();
-            ctx.arc(o.x - sep, o.y, 24, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#f43f5e';
-            ctx.beginPath();
-            ctx.arc(o.x + sep, o.y, 24, 0, Math.PI * 2);
-            ctx.fill();
-          } else {
-            ctx.fillStyle = '#9333ea';
-            ctx.beginPath();
-            ctx.arc(o.x, o.y, 64, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#f3e8ff';
-            ctx.beginPath();
-            ctx.arc(o.x, o.y, 34, 0, Math.PI * 2);
-            ctx.fill();
+        if (!f.hasHitBeastThisSwing && opp.beast) {
+          if (hitMahoragaWithMove(f, opp, 'BASIC', baseDmg + 4, hitX, hitY, 74)) {
+            f.hasHitBeastThisSwing = true;
           }
-        } else if (o.kind === 'BW_SINGULARITY') {
-          const ang = performance.now() * 0.008;
-          ctx.translate(o.x, o.y);
-          ctx.rotate(ang);
-          ctx.fillStyle = '#090a0f';
-          ctx.beginPath();
-          ctx.arc(0, 0, 46, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#ffffff';
-          ctx.beginPath();
-          ctx.arc(0, 0, 46, -Math.PI * 0.5, Math.PI * 0.5);
-          ctx.fill();
-          ctx.strokeStyle = '#facc15';
-          ctx.lineWidth = 4;
-          ctx.beginPath();
-          ctx.arc(0, 0, 50, 0, Math.PI * 2);
-          ctx.stroke();
         }
-        ctx.restore();
-      });
 
-      trackingSlashes.forEach(ts => {
-        ctx.save();
-        if (ts.kind === 'LANE') {
-          ctx.fillStyle = '#fb7185';
-          ctx.fillRect(ts.x - 24, ts.y - 6, 48, 12);
-          ctx.fillStyle = '#fff1f2';
-          ctx.fillRect(ts.x - 16, ts.y - 2, 32, 4);
-        } else if (ts.kind === 'FOLLOW' && ts.timer >= ts.delay) {
-          ctx.strokeStyle = '#fb7185';
-          ctx.lineWidth = 5;
-          ctx.beginPath();
-          ctx.moveTo(ts.x - 36, ts.y - 36);
-          ctx.lineTo(ts.x + 36, ts.y + 36);
-          ctx.moveTo(ts.x + 36, ts.y - 36);
-          ctx.lineTo(ts.x - 36, ts.y + 36);
-          ctx.stroke();
-        } else if (ts.kind === 'SHRINE_SLASH') {
-          ctx.strokeStyle = '#ef4444';
-          ctx.lineWidth = 4;
-          ctx.beginPath();
-          ctx.moveTo(ts.x1, ts.y1);
-          ctx.lineTo(ts.x2, ts.y2);
-          ctx.stroke();
+        if (!f.hasHitThisSwing && opp.hp > 0) {
+          const dx = Math.abs(opp.x - hitX);
+          const dy = Math.abs((opp.y - 46) - hitY);
+          if (dx < 58 && dy < 64) {
+            f.hasHitThisSwing = true;
+            dealDamage(f, opp, baseDmg, f.comboStep === 3 ? 250 : 120, f.comboStep === 3 ? -220 : 0, false, false, 'BASIC');
+          }
         }
-        ctx.restore();
-      });
-
-      if (worldSlashWarning) {
-        const flash = Math.floor(performance.now() / 60) % 2 === 0;
-        ctx.save();
-        ctx.strokeStyle = flash ? '#ef4444' : '#ffffff';
-        ctx.lineWidth = 6;
-        ctx.beginPath();
-        ctx.moveTo(0, groundY - 46);
-        ctx.lineTo(width, groundY - 46);
-        ctx.stroke();
-
-        ctx.fillStyle = 'rgba(239, 68, 68, 0.22)';
-        ctx.fillRect(0, groundY - 76, width, 60);
-
-        ctx.fillStyle = '#facc15';
-        ctx.font = '900 18px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText('⚠ 世界斩预警！按 [W]跳 或 [Shift/L]瞬步 完美闪避！', width * 0.5, groundY - 115);
-        ctx.restore();
-      }
-
-      particles.forEach(p => {
-        ctx.fillStyle = p.color;
-        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
-        ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
-      });
-      ctx.globalAlpha = 1;
-
-      floatTexts.forEach(ft => {
-        ctx.save();
-        ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
-        ctx.font = 'bold 14px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillStyle = '#000';
-        ctx.fillText(ft.text, ft.x + 2, ft.y + 2);
-        ctx.fillStyle = ft.color;
-        ctx.fillText(ft.text, ft.x, ft.y);
-        ctx.restore();
-      });
-    }
-
-    function drawFighterBar(f, anchorX, topY, avaSize, barW, barH, flipRight) {
-      f.displayHp += (f.hp - f.displayHp) * 0.14;
-      const avaX = flipRight ? anchorX - avaSize : anchorX;
-      const barX = flipRight ? avaX - 10 - barW : avaX + avaSize + 10;
-
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(avaX, topY, avaSize, avaSize);
-      ctx.strokeStyle = f.themeColor;
-      ctx.lineWidth = 3;
-      ctx.strokeRect(avaX, topY, avaSize, avaSize);
-      ctx.drawImage(getHudPortrait(f), avaX + 3, topY + 3, avaSize - 6, avaSize - 6);
-
-      ctx.fillStyle = '#090d16';
-      ctx.fillRect(barX, topY, barW, barH);
-      const dispRatio = Math.max(0, f.displayHp / f.maxHp);
-      const hpRatio = Math.max(0, f.hp / f.maxHp);
-
-      ctx.fillStyle = '#ef4444';
-      const dispW = barW * dispRatio;
-      ctx.fillRect(flipRight ? barX + barW - dispW : barX, topY, dispW, barH);
-
-      ctx.fillStyle = hpRatio < 0.25 ? '#facc15' : f.themeColor;
-      const realW = barW * hpRatio;
-      ctx.fillRect(flipRight ? barX + barW - realW : barX, topY, realW, barH);
-
-      ctx.strokeStyle = '#f8fafc';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(barX, topY, barW, barH);
-
-      ctx.fillStyle = '#f8fafc';
-      ctx.font = 'bold 12px monospace';
-      ctx.textAlign = flipRight ? 'right' : 'left';
-      const wins = flipRight ? game.enemyWins : game.playerWins;
-      const badgeStr = `${wins >= 1 ? '★' : '☆'}${wins >= 2 ? '★' : '☆'}`;
-      const invTag = f.useInvert ? '[反转]' : '';
-      ctx.fillText(
-        flipRight ? `${badgeStr} ${f.name}${invTag} (${Math.ceil(f.hp)})` : `${f.name}${invTag} (${Math.ceil(f.hp)}) ${badgeStr}`,
-        flipRight ? barX + barW : barX,
-        topY - 5
-      );
-
-      const cdText = `Q:${f.skill1Cooldown <= 0 ? 'OK' : f.skill1Cooldown.toFixed(1)} E:${f.skill2Cooldown <= 0 ? 'OK' : f.skill2Cooldown.toFixed(1)} R:${f.ultCooldown <= 0 ? 'OK' : f.ultCooldown.toFixed(1)} T:${f.finisherCooldown <= 0 ? 'OK' : f.finisherCooldown.toFixed(1)}`;
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = '10.5px monospace';
-      ctx.textAlign = flipRight ? 'left' : 'right';
-      ctx.fillText(cdText, flipRight ? barX : barX + barW, topY + barH + 15);
-
-      ctx.textAlign = flipRight ? 'right' : 'left';
-      if (f.type === 'kaze') {
-        ctx.fillStyle = '#38bdf8';
-        ctx.font = 'bold 10.5px monospace';
-        ctx.fillText('🛡 无下限减伤90%(魔虚罗70%)', flipRight ? barX + barW : barX, topY + barH + 30);
-      } else {
-        const engRatio = Math.min(1, f.passiveEnergy / 200);
-        const eBarW = 112;
-        const eBarX = flipRight ? barX + barW - eBarW : barX;
-        const eBarY = topY + barH + 21;
-        ctx.fillStyle = '#1e293b';
-        ctx.fillRect(eBarX, eBarY, eBarW, 9);
-        ctx.fillStyle = f.passiveEnergy >= 200 ? '#facc15' : '#fb7185';
-        ctx.fillRect(eBarX, eBarY, eBarW * engRatio, 9);
-        ctx.strokeStyle = '#64748b';
-        ctx.strokeRect(eBarX, eBarY, eBarW, 9);
-
-        ctx.fillStyle = f.passiveEnergy >= 200 ? '#facc15' : '#cbd5e1';
-        ctx.font = 'bold 10.5px monospace';
-        const lifeTag = f.phase === 2 ? '🔥二阶段[四臂]' : '❤两条命';
-        const statusStr = f.beast
-          ? `${lifeTag} | 魔虚罗在场`
-          : (f.passiveEnergy >= 200 ? `${lifeTag} | 满200按[S]!` : `${lifeTag} | ${f.passiveEnergy}/200`);
-        ctx.fillText(statusStr, flipRight ? eBarX - 6 : eBarX + eBarW + 6, eBarY + 8);
       }
     }
 
-    function drawPixelArcadeHUD() {
-      if (!player || !enemy) return;
-
-      const pad = 12;
-      const topY = 44;
-      const avaSize = 48;
-      const barW = Math.min(280, Math.max(96, (width - avaSize * 2 - 120) / 2));
-      const barH = 16;
-
-      drawFighterBar(player, pad, topY, avaSize, barW, barH, false);
-      drawFighterBar(enemy, width - pad, topY, avaSize, barW, barH, true);
-
-      ctx.save();
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#facc15';
-      ctx.font = 'bold 13px monospace';
-      ctx.fillText(`R${game.round}`, width * 0.5, topY + 11);
-      ctx.fillStyle = '#ef4444';
-      ctx.font = '900 18px monospace';
-      ctx.fillText('VS', width * 0.5, topY + 31);
-      ctx.restore();
+    function updateEnemyAI(dt) {
+      if (!enemy || !player || game.roundPhase !== 'FIGHT') return;
 
       if (game.clashState) {
         const cs = game.clashState;
-        const clashX = width * (0.2 + cs.balance * 0.6);
-        const beamY = groundY - 64;
-
-        ctx.save();
-        ctx.fillStyle = player.themeColor;
-        ctx.fillRect(player.x, beamY - 18, Math.max(0, clashX - player.x), 36);
-        ctx.fillStyle = enemy.themeColor;
-        ctx.fillRect(clashX, beamY - 18, Math.max(0, enemy.x - clashX), 36);
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(clashX, beamY, 34 + Math.sin(performance.now() * 0.04) * 6, 0, Math.PI * 2);
-        ctx.fill();
-
-        const cw = Math.min(320, width * 0.7);
-        const cx = width * 0.5 - cw * 0.5;
-        const cy = 116;
-        ctx.fillStyle = enemy.themeColor;
-        ctx.fillRect(cx, cy, cw, 15);
-        ctx.fillStyle = player.themeColor;
-        ctx.fillRect(cx, cy, cw * cs.balance, 15);
-        ctx.strokeStyle = '#facc15';
-        ctx.lineWidth = 3;
-        ctx.strokeRect(cx, cy, cw, 15);
-
-        ctx.fillStyle = '#facc15';
-        ctx.font = '900 18px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(`⚡ 领域对轰！狂按 [T] / 点击屏幕！！ (${cs.timer.toFixed(1)}s) ⚡`, width * 0.5, cy - 10);
-        ctx.restore();
+        cs.aiMashTimer -= dt;
+        if (cs.aiMashTimer <= 0) {
+          cs.aiMashTimer = game.aiDiff === 'HARD' ? 0.14 : (game.aiDiff === 'EASY' ? 0.28 : 0.2);
+          if (game.mode === 'PVE') {
+            triggerFinisher(enemy, player);
+          }
+        }
+        return;
       }
 
-      if (game.bannerTimer > 0 && game.bannerText) {
-        ctx.save();
-        ctx.font = '900 24px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillStyle = '#000';
-        ctx.fillText(game.bannerText, width * 0.5 + 3, height * 0.36 + 3);
-        ctx.fillStyle = game.bannerText.includes('K.O.') || game.bannerText.includes('警告') ? '#ef4444' : '#facc15';
-        ctx.fillText(game.bannerText, width * 0.5, height * 0.36);
-        ctx.restore();
+      if (game.mode !== 'PVE') return;
+
+      if (worldSlashWarning && worldSlashWarning.target === enemy && enemy.onGround && Math.random() < (game.aiDiff === 'HARD' ? 0.9 : 0.55)) {
+        triggerJump(enemy);
+      }
+
+      if (enemy.type === 'ignis' && enemy.passiveEnergy >= 200 && !enemy.beast && enemy.hitstun <= 0) {
+        handleCharacterBSpecialS(enemy, player);
+        return;
+      }
+
+      enemy.aiDecisionTimer -= dt;
+      const dist = player.x - enemy.x;
+      const absDist = Math.abs(dist);
+
+      if (enemy.hitstun > 0 || ['ATTACK', 'DASH', 'FINISHER'].includes(enemy.state)) return;
+
+      if (enemy.aiDecisionTimer <= 0) {
+        enemy.aiDecisionTimer = game.aiDiff === 'HARD' ? 0.2 : (game.aiDiff === 'EASY' ? 0.52 : 0.34);
+        enemy.facing = dist >= 0 ? 1 : -1;
+
+        if (absDist < 88) {
+          const r = Math.random();
+          if (r < 0.52) triggerAttack(enemy);
+          else if (r < 0.72 && enemy.skill2Cooldown <= 0) triggerSkill2(enemy, player);
+          else if (r < 0.86 && enemy.dashCooldown <= 0) {
+            enemy.facing = -enemy.facing;
+            triggerDash(enemy);
+          } else if (enemy.type === 'kaze') {
+            enemy.isGuarding = true;
+          }
+        } else if (absDist < 360) {
+          const r = Math.random();
+          if (r < 0.28 && enemy.skill1Cooldown <= 0) triggerSkill1(enemy, player);
+          else if (r < 0.48 && enemy.skill2Cooldown <= 0) triggerSkill2(enemy, player);
+          else if (r < 0.62 && enemy.ultCooldown <= 0) triggerUlt(enemy, player);
+          else if (r < 0.72 && enemy.finisherCooldown <= 0) triggerFinisher(enemy, player);
+          else enemy.aiAction = 'APPROACH';
+        } else {
+          if (enemy.skill1Cooldown <= 0 && Math.random() < 0.4) triggerSkill1(enemy, player);
+          else if (enemy.ultCooldown <= 0 && Math.random() < 0.3) triggerUlt(enemy, player);
+          else enemy.aiAction = 'APPROACH';
+        }
+      }
+
+      if (enemy.aiAction === 'APPROACH' && absDist > 72) {
+        enemy.facing = dist >= 0 ? 1 : -1;
+        enemy.vx = enemy.facing * enemy.speed * (game.aiDiff === 'EASY' ? 0.75 : 0.95);
+        if (enemy.onGround) enemy.state = 'RUN';
+      } else {
+        enemy.vx *= 0.8;
+        if (enemy.onGround && !['SKILL1', 'SKILL2', 'ULT'].includes(enemy.state)) {
+          enemy.state = enemy.isGuarding ? 'GUARD' : 'IDLE';
+        }
       }
     }
 
-    // ==================== 10. 主循环更新与渲染 ====================
-    function syncOnlineState(clampedDt) {
+    function syncOnlineState(dt) {
       if (game.mode !== 'ONLINE' || !player || !enemy) return;
-      net.syncTimer += clampedDt;
 
       if (net.remoteTargetPos) {
         const targetX = Math.max(44, Math.min(width - 44, net.remoteTargetPos.nx * width));
-        const targetY = Math.max(140, Math.min(groundY, groundY - (net.remoteTargetPos.gyOff || 0)));
-        enemy.x += (targetX - enemy.x) * Math.min(1, clampedDt * 18);
-        enemy.y += (targetY - enemy.y) * Math.min(1, clampedDt * 18);
+        const targetY = Math.max(60, Math.min(groundY, groundY - net.remoteTargetPos.gyOff));
+        enemy.x += (targetX - enemy.x) * Math.min(1, dt * 18);
+        enemy.y += (targetY - enemy.y) * Math.min(1, dt * 18);
+        enemy.onGround = enemy.y >= groundY - 2;
       }
 
+      net.syncTimer += dt;
       if (net.syncTimer >= 0.033) {
         net.syncTimer = 0;
         sendNetMessage({
@@ -4264,6 +3547,43 @@
       }
     }
 
+    function updateMahoragaCompanion(owner, opp, dt) {
+      if (!owner || !owner.beast || !opp) return;
+      const b = owner.beast;
+      b.animTimer += dt;
+      if (b.hitFlashTimer > 0) b.hitFlashTimer = Math.max(0, b.hitFlashTimer - dt);
+      if (b.wheelSpinTimer > 0) b.wheelSpinTimer = Math.max(0, b.wheelSpinTimer - dt);
+      if (b.invuln > 0) b.invuln = Math.max(0, b.invuln - dt);
+
+      const dx = opp.x - b.x;
+      const absDx = Math.abs(dx);
+      if (absDx > 78) {
+        b.x += Math.sign(dx) * Math.min(absDx - 70, 235 * dt);
+      }
+      b.x = Math.max(68, Math.min(width - 68, b.x));
+      b.y = groundY;
+
+      if (game.roundPhase === 'FIGHT' && !game.clashState && opp.hp > 0) {
+        b.attackTimer -= dt;
+        if (b.attackTimer <= 0 && absDx < 120) {
+          b.attackTimer = 0.75;
+          const dir = dx >= 0 ? 1 : -1;
+          sfx.playSwing();
+          slashArcs.push({
+            x: b.x + dir * 56,
+            y: b.y - 54,
+            facing: dir,
+            step: 3,
+            color: '#facc15',
+            life: 0.22,
+            maxLife: 0.22
+          });
+          dealDamage(owner, opp, 24, dir * 210, -180, false, false, 'MAHORAGA_SWORD');
+        }
+      }
+    }
+
+    // ==================== 8. 主循环逻辑更新 ====================
     function update(rawDt) {
       const clampedDt = Math.min(0.05, rawDt);
 
@@ -4343,6 +3663,10 @@
         if (enemy.hitFlashTimer > 0) enemy.hitFlashTimer = Math.max(0, enemy.hitFlashTimer - dt);
         if (enemy.invuln > 0) enemy.invuln = Math.max(0, enemy.invuln - dt);
       }
+
+      updateMahoragaCompanion(player, enemy, dt);
+      updateMahoragaCompanion(enemy, player, dt);
+
       syncOnlineState(clampedDt);
       updateSkillDockUI();
 
@@ -4517,111 +3841,619 @@
       }
 
       for (let i = trackingSlashes.length - 1; i >= 0; i--) {
-        const ts = trackingSlashes[i];
-        if (ts.kind === 'FOLLOW') {
-          ts.timer += dt;
-          if (ts.timer < ts.delay && ts.target) {
-            ts.x = ts.target.x;
-            ts.y = ts.target.y - 46;
-          } else if (!ts.hasHit) {
-            ts.hasHit = true;
-            sfx.playSwing();
-            if (ts.target && Math.abs(ts.target.x - ts.x) < 58 && Math.abs((ts.target.y - 46) - ts.y) < 62) {
-              ts.target.hurtComboCount = 0;
-              dealDamage(ts.owner, ts.target, ts.damage, 80, -80, false, false, 'Q');
+        const s = trackingSlashes[i];
+        if (s.kind === 'SHRINE_SLASH') {
+          s.life -= dt;
+          if (s.life <= 0) trackingSlashes.splice(i, 1);
+        } else if (s.kind === 'FOLLOW') {
+          if (s.delay > 0) {
+            s.delay -= dt;
+            if (s.target && s.target.hp > 0) {
+              s.x = s.target.x;
+              s.y = s.target.y - 46;
+            }
+          } else {
+            s.timer += dt;
+            if (!s.hasHit && s.target && s.target.hp > 0) {
+              if (Math.hypot(s.target.x - s.x, (s.target.y - 46) - s.y) < 62) {
+                s.hasHit = true;
+                dealDamage(s.owner, s.target, s.damage, s.owner.facing * 120, 0, false, false, 'Q');
+              }
+            }
+            if (s.timer >= s.duration) trackingSlashes.splice(i, 1);
+          }
+        } else if (s.kind === 'LANE') {
+          s.x += s.vx * dt;
+          s.life -= dt;
+          if (!s.hasHit && s.target && s.target.hp > 0) {
+            if (Math.abs(s.target.x - s.x) < 42 && Math.abs((s.target.y - 46) - s.y) < 34) {
+              s.hasHit = true;
+              dealDamage(s.owner, s.target, 16, (s.vx >= 0 ? 1 : -1) * 190, -140, false, false, 'E');
             }
           }
-          if (ts.timer >= ts.delay + ts.duration) trackingSlashes.splice(i, 1);
-        } else if (ts.kind === 'LANE') {
-          ts.x += ts.vx * dt;
-          ts.life -= dt;
-          if (!ts.hasHit && ts.target && Math.abs(ts.target.x - ts.x) < 42 && Math.abs((ts.target.y - 45) - ts.y) < 34) {
-            ts.hasHit = true;
-            ts.target.hurtComboCount = 0;
-            dealDamage(ts.owner, ts.target, 16, (ts.vx >= 0 ? 1 : -1) * 180, -120, false, false, 'E');
-          }
-          if (ts.life <= 0 || ts.x < -50 || ts.x > width + 50) trackingSlashes.splice(i, 1);
-        } else if (ts.kind === 'SHRINE_SLASH') {
-          ts.life -= dt;
-          if (ts.life <= 0) trackingSlashes.splice(i, 1);
+          if (s.life <= 0 || s.x < 10 || s.x > width - 10) trackingSlashes.splice(i, 1);
         }
       }
 
       for (let i = screenFlashes.length - 1; i >= 0; i--) {
-        screenFlashes[i].timer -= clampedDt;
+        screenFlashes[i].timer -= dt;
         if (screenFlashes[i].timer <= 0) screenFlashes.splice(i, 1);
       }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 460 * dt;
+        p.life -= dt;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+
       for (let i = slashArcs.length - 1; i >= 0; i--) {
-        slashArcs[i].life -= clampedDt;
+        slashArcs[i].life -= dt;
         if (slashArcs[i].life <= 0) slashArcs.splice(i, 1);
       }
+
       for (let i = afterimages.length - 1; i >= 0; i--) {
-        afterimages[i].life -= clampedDt;
-        if (afterimages[i].life <= 0) afterimages[i].splice(i, 1);
+        afterimages[i].life -= dt;
+        if (afterimages[i].life <= 0) afterimages.splice(i, 1);
       }
-      for (let i = particles.length - 1; i >= 0; i--) {
-        const pt = particles[i];
-        pt.x += pt.vx * clampedDt;
-        pt.y += pt.vy * clampedDt;
-        pt.vy += 420 * clampedDt;
-        pt.life -= clampedDt;
-        if (pt.life <= 0) particles.splice(i, 1);
-      }
+
       for (let i = floatTexts.length - 1; i >= 0; i--) {
         const ft = floatTexts[i];
-        ft.y += ft.vy * clampedDt;
-        ft.life -= clampedDt;
+        ft.y += ft.vy * dt;
+        ft.life -= dt;
         if (ft.life <= 0) floatTexts.splice(i, 1);
       }
     }
 
-    function render() {
-      ctx.save();
-      ctx.fillStyle = '#090b12';
-      ctx.fillRect(0, 0, width, height);
-      if (game.shake > 0) {
-        const sx = (Math.random() - 0.5) * game.shake * 1.4;
-        const sy = (Math.random() - 0.5) * game.shake * 1.4;
-        ctx.translate(sx, sy);
+    // ==================== 9. 像素新宿夜景与角色/式神/特效渲染 ====================
+    function drawBackground() {
+      const grad = ctx.createLinearGradient(0, 0, 0, groundY);
+      grad.addColorStop(0, '#070913');
+      grad.addColorStop(0.55, '#11182c');
+      grad.addColorStop(1, '#1e253b');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, groundY);
+
+      ctx.fillStyle = '#fef9c3';
+      ctx.beginPath();
+      ctx.arc(width * 0.82, height * 0.22, 34, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#0b101d';
+      const stepW = 74;
+      for (let bx = 0; bx < width + stepW; bx += stepW) {
+        const idx = Math.floor(bx / stepW);
+        const bh = 95 + ((idx * 47) % 130);
+        ctx.fillRect(bx, groundY - bh, stepW - 6, bh);
+        ctx.fillStyle = '#1e293b';
+        for (let wy = groundY - bh + 12; wy < groundY - 18; wy += 18) {
+          if ((idx + wy) % 3 === 0) {
+            ctx.fillRect(bx + 10, wy, 10, 8);
+            ctx.fillRect(bx + 32, wy, 10, 8);
+          }
+        }
+        ctx.fillStyle = '#0b101d';
       }
-      drawBackground();
-      if (game.active && player && enemy) {
-        drawFighter(player);
-        drawFighter(enemy);
-        drawEffects();
-        drawPixelArcadeHUD();
+
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.35)';
+      ambientParticles.forEach(p => {
+        ctx.fillRect(Math.floor(p.x), Math.floor(p.y), p.size, p.size);
+      });
+
+      ctx.fillStyle = '#181e2e';
+      ctx.fillRect(0, groundY, width, height - groundY);
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(0, groundY, width, 4);
+      ctx.fillStyle = '#0f131f';
+      for (let gx = 0; gx < width; gx += 40) {
+        ctx.fillRect(gx, groundY + 12, 24, 4);
+        ctx.fillRect(gx + 14, groundY + 28, 20, 4);
+      }
+    }
+
+    function drawMahoraga(b, useInvert = false) {
+      if (!b) return;
+      const bob = Math.sin(b.animTimer * 7) * 3;
+      const drawW = 118;
+      const drawH = 118;
+
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
+      ctx.beginPath();
+      ctx.ellipse(b.x, b.y, 44, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.translate(b.x, b.y + bob);
+      const spr = useInvert ? MAHORAGA_INVERT_SPRITE : MAHORAGA_SPRITE;
+      ctx.drawImage(spr, -drawW * 0.5, -drawH, drawW, drawH);
+
+      ctx.fillStyle = b.hitFlashTimer > 0 ? '#ffffff' : '#facc15';
+      ctx.fillRect(drawW * 0.32, -drawH * 0.54, 42, 8);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(drawW * 0.32 + 38, -drawH * 0.54 + 2, 10, 4);
+      ctx.restore();
+
+      const wheelX = b.x;
+      const wheelY = b.y - drawH - 18 + bob;
+      const wheelAngle = b.animTimer * (b.wheelSpinTimer > 0 ? 9.5 : 1.4);
+
+      ctx.save();
+      ctx.translate(wheelX, wheelY);
+      ctx.rotate(wheelAngle);
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 17, 0, Math.PI * 2);
+      ctx.stroke();
+
+      for (let k = 0; k < 8; k++) {
+        const ang = (Math.PI * 2 * k) / 8;
+        const cosA = Math.cos(ang);
+        const sinA = Math.sin(ang);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(cosA * 22, sinA * 22);
+        ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(cosA * 23, sinA * 23, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      const barW = 104;
+      const barX = b.x - barW * 0.5;
+      const barY = wheelY - 34;
+      ctx.fillStyle = '#090b12';
+      ctx.fillRect(barX - 2, barY - 2, barW + 4, 12);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(barX, barY, Math.max(0, (b.hp / b.maxHp) * barW), 8);
+
+      const immList = [];
+      if (b.immuneMoves.BASIC) immList.push('普攻');
+      if (b.immuneMoves.Q) immList.push('苍');
+      if (b.immuneMoves.E) immList.push('赫');
+      ctx.font = 'bold 10px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = immList.length > 0 ? '#38bdf8' : '#fef08a';
+      const label = immList.length > 0 ? `魔虚罗 [免疫:${immList.join('/')}]` : `八握剑·魔虚罗 (${Math.ceil(b.hp)})`;
+      ctx.fillText(label, b.x, barY - 5);
+    }
+
+    function drawFighter(f) {
+      if (!f) return;
+
+      if (f.beast) {
+        drawMahoraga(f.beast, f.useInvert);
+      }
+
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(f.x, groundY, 26, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      let frameKey = 'idle0';
+      if (f.state === 'RUN') {
+        frameKey = Math.floor(f.animTimer * 10) % 2 === 0 ? 'run0' : 'run1';
+      } else if (!f.onGround) {
+        frameKey = f.vy < 0 ? 'jump' : 'fall';
+      } else if (f.state === 'ATTACK') {
+        frameKey = 'atk1';
+      } else if (f.state === 'DASH') {
+        frameKey = 'dash';
+      } else if (f.state === 'GUARD') {
+        frameKey = 'guard';
+      } else if (f.state === 'HURT') {
+        frameKey = 'hurt';
+      } else {
+        frameKey = Math.floor(f.animTimer * 3) % 2 === 0 ? 'idle0' : 'idle1';
+      }
+
+      const spriteBook = SPRITES[f.type];
+      let sheet = spriteBook.normal;
+      if (f.hitFlashTimer > 0) {
+        sheet = (f.type === 'ignis' && f.phase === 2) ? spriteBook.trueFlash : spriteBook.flash;
+      } else if (f.type === 'ignis' && f.phase === 2) {
+        sheet = f.useInvert ? spriteBook.trueInvert : spriteBook.trueNormal;
+      } else if (f.useInvert) {
+        sheet = spriteBook.invert;
+      }
+
+      const img = sheet[frameKey] || sheet.idle0;
+      const drawW = 88;
+      const drawH = 98;
+
+      ctx.save();
+      ctx.translate(f.x, f.y);
+      ctx.scale(f.facing * f.squashX, f.squashY);
+      if (f.invuln > 0 && Math.floor(f.animTimer * 20) % 2 === 0) {
+        ctx.globalAlpha = 0.65;
+      }
+      ctx.drawImage(img, -drawW * 0.5, -drawH, drawW, drawH);
+
+      if (f.type === 'ignis' && f.phase === 2) {
+        ctx.fillStyle = f.hitFlashTimer > 0 ? '#ffffff' : '#fed7aa';
+        ctx.fillRect(-34, -56, 14, 18);
+        ctx.fillRect(20, -56, 14, 18);
+        ctx.fillStyle = '#090a0f';
+        ctx.fillRect(-34, -44, 14, 3);
+        ctx.fillRect(20, -44, 14, 3);
+      }
+
+      if (f.type === 'kaze' && f.isGuarding) {
+        ctx.strokeStyle = f.useInvert ? 'rgba(244, 114, 182, 0.85)' : 'rgba(56, 189, 248, 0.85)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, -48, 46, 0, Math.PI * 2);
+        ctx.stroke();
       }
       ctx.restore();
     }
 
-    let lastTimestamp = performance.now();
-    function gameLoop(now) {
-      const dt = (now - lastTimestamp) / 1000;
-      lastTimestamp = now;
+    function drawEffects() {
+      if (activeShrine) {
+        const sw = 180;
+        const sh = 104;
+        ctx.drawImage(SHRINE_SPRITE, activeShrine.x - sw * 0.5, activeShrine.y - sh, sw, sh);
+      }
+
+      afterimages.forEach(a => {
+        const alpha = Math.max(0, a.life / a.maxLife) * 0.45;
+        const book = SPRITES[a.type];
+        const sheet = (a.type === 'ignis' && a.phase === 2)
+          ? (a.useInvert ? book.trueInvert : book.trueNormal)
+          : (a.useInvert ? book.invert : book.normal);
+        const img = sheet[a.frameKey] || sheet.idle0;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(a.x, a.y);
+        ctx.scale(a.facing, 1);
+        ctx.drawImage(img, -44, -98, 88, 98);
+        ctx.restore();
+      });
+
+      orbs.forEach(o => {
+        if (o.kind === 'BLUE') {
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(o.x, o.y, o.pullRadius * 0.45, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.fillStyle = '#0284c7';
+          ctx.beginPath();
+          ctx.arc(o.x, o.y, o.radius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#e0f2fe';
+          ctx.beginPath();
+          ctx.arc(o.x, o.y, o.radius * 0.48, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (o.kind === 'RED') {
+          ctx.fillStyle = '#e11d48';
+          ctx.beginPath();
+          ctx.arc(o.x, o.y, o.radius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#fecdd3';
+          ctx.beginPath();
+          ctx.arc(o.x, o.y, o.radius * 0.45, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (o.kind === 'FUSION_PURPLE') {
+          const prog = Math.min(1, o.timer / o.mergeDuration);
+          if (!o.exploded) {
+            const sep = (1 - prog) * 70;
+            ctx.fillStyle = '#0284c7';
+            ctx.beginPath();
+            ctx.arc(o.x - sep, o.y, 22, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#e11d48';
+            ctx.beginPath();
+            ctx.arc(o.x + sep, o.y, 22, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = 'rgba(168, 85, 247, 0.78)';
+            ctx.beginPath();
+            ctx.arc(o.x, o.y, 125, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#f3e8ff';
+            ctx.beginPath();
+            ctx.arc(o.x, o.y, 58, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (o.kind === 'BW_SINGULARITY') {
+          ctx.fillStyle = '#000000';
+          ctx.beginPath();
+          ctx.arc(o.x, o.y, 44, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(o.x, o.y, 48 + Math.sin(o.life * 24) * 5, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      });
+
+      trackingSlashes.forEach(s => {
+        if (s.kind === 'SHRINE_SLASH') {
+          ctx.strokeStyle = '#ef4444';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(s.x1, s.y1);
+          ctx.lineTo(s.x2, s.y2);
+          ctx.stroke();
+        } else if (s.kind === 'FOLLOW') {
+          ctx.strokeStyle = s.delay > 0 ? 'rgba(251, 113, 133, 0.5)' : '#f43f5e';
+          ctx.lineWidth = s.delay > 0 ? 2 : 5;
+          ctx.beginPath();
+          ctx.moveTo(s.x - 36, s.y - 36);
+          ctx.lineTo(s.x + 36, s.y + 36);
+          ctx.moveTo(s.x + 36, s.y - 36);
+          ctx.lineTo(s.x - 36, s.y + 36);
+          ctx.stroke();
+        } else if (s.kind === 'LANE') {
+          ctx.fillStyle = '#fb7185';
+          ctx.fillRect(s.x - 24, s.y - 5, 48, 10);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(s.x - 16, s.y - 2, 32, 4);
+        }
+      });
+
+      if (worldSlashWarning) {
+        const prog = 1 - worldSlashWarning.timer / worldSlashWarning.maxTimer;
+        const ty = worldSlashWarning.target.y - 44;
+        ctx.strokeStyle = prog > 0.72 ? '#ffffff' : '#ef4444';
+        ctx.lineWidth = 3 + prog * 6;
+        ctx.setLineDash([16, 10]);
+        ctx.beginPath();
+        ctx.moveTo(0, ty);
+        ctx.lineTo(width, ty);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      slashArcs.forEach(arc => {
+        const alpha = Math.max(0, arc.life / arc.maxLife);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = arc.color;
+        ctx.lineWidth = arc.step === 3 ? 7 : 4;
+        ctx.beginPath();
+        const startA = arc.facing === 1 ? -Math.PI * 0.45 : Math.PI * 0.55;
+        const endA = arc.facing === 1 ? Math.PI * 0.45 : Math.PI * 1.45;
+        ctx.arc(arc.x - arc.facing * 18, arc.y, arc.step === 3 ? 52 : 40, startA, endA);
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      particles.forEach(p => {
+        ctx.fillStyle = p.color;
+        ctx.fillRect(Math.floor(p.x), Math.floor(p.y), p.size, p.size);
+      });
+
+      floatTexts.forEach(ft => {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, ft.life / ft.maxLife + 0.25);
+        ctx.font = '900 13px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#000000';
+        ctx.fillText(ft.text, ft.x + 1.5, ft.y + 1.5);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.restore();
+      });
+
+      screenFlashes.forEach(sf => {
+        const a = Math.max(0, sf.timer / sf.maxTimer) * 0.36;
+        ctx.fillStyle = sf.kind === 'FIRE_ALL'
+          ? `rgba(249, 115, 22, ${a})`
+          : `rgba(192, 132, 252, ${a})`;
+        ctx.fillRect(0, 0, width, height);
+      });
+    }
+
+    // ==================== 10. 顶部街机 HUD 与主循环 ====================
+    function drawFighterBar(f, x, y, w, isRight) {
+      if (!f) return;
+      const portrait = getHudPortrait(f);
+      const pBox = 44;
+
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(isRight ? x + w - pBox : x, y, pBox, pBox);
+      ctx.strokeStyle = f.themeColor;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(isRight ? x + w - pBox : x, y, pBox, pBox);
+      ctx.drawImage(portrait, (isRight ? x + w - pBox : x) + 4, y + 4, pBox - 8, pBox - 8);
+
+      const barW = w - pBox - 8;
+      const barX = isRight ? x : x + pBox + 8;
+
+      ctx.font = '900 12px monospace';
+      ctx.textAlign = isRight ? 'right' : 'left';
+      ctx.fillStyle = '#f8fafc';
+      const phaseTag = f.type === 'ignis' ? (f.phase === 2 ? ' [完全体]' : ' [一阶段]') : ' [六眼]';
+      ctx.fillText(`${f.name}${phaseTag}`, isRight ? barX + barW : barX, y + 11);
+
+      ctx.fillStyle = '#090b12';
+      ctx.fillRect(barX, y + 16, barW, 14);
+      const hpRatio = Math.max(0, Math.min(1, f.hp / f.maxHp));
+      const dispRatio = Math.max(0, Math.min(1, f.displayHp / f.maxHp));
+
+      ctx.fillStyle = '#facc15';
+      const dispW = barW * dispRatio;
+      ctx.fillRect(isRight ? barX + barW - dispW : barX, y + 17, dispW, 12);
+
+      ctx.fillStyle = f.type === 'kaze' ? '#38bdf8' : '#ef4444';
+      const hpW = barW * hpRatio;
+      ctx.fillRect(isRight ? barX + barW - hpW : barX, y + 17, hpW, 12);
+
+      ctx.font = 'bold 10px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(`${Math.ceil(f.hp)} / ${f.maxHp}`, barX + barW * 0.5, y + 27);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(barX, y + 34, barW, 8);
+      if (f.type === 'ignis') {
+        const engRatio = Math.min(1, f.passiveEnergy / 200);
+        ctx.fillStyle = f.beast ? '#4ade80' : '#facc15';
+        const ew = barW * engRatio;
+        ctx.fillRect(isRight ? barX + barW - ew : barX, y + 35, ew, 6);
+      } else {
+        ctx.fillStyle = '#0284c7';
+        ctx.fillRect(barX, y + 35, barW, 6);
+      }
+    }
+
+    function drawPixelArcadeHUD() {
+      if (!game.active || !player || !enemy) return;
+      const topY = 48;
+      const margin = 16;
+      const sideW = Math.min(340, (width - margin * 2 - 90) * 0.5);
+
+      drawFighterBar(player, margin, topY, sideW, false);
+      drawFighterBar(enemy, width - margin - sideW, topY, sideW, true);
+
+      const cx = width * 0.5;
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(cx - 38, topY, 76, 42);
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(cx - 38, topY, 76, 42);
+
+      ctx.font = '900 12px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#facc15';
+      ctx.fillText(`R-${game.round}`, cx, topY + 15);
+
+      for (let i = 0; i < 2; i++) {
+        ctx.fillStyle = game.playerWins > i ? '#38bdf8' : '#334155';
+        ctx.fillRect(cx - 28 + i * 11, topY + 24, 8, 8);
+        ctx.fillStyle = game.enemyWins > i ? '#fb7185' : '#334155';
+        ctx.fillRect(cx + 10 + i * 11, topY + 24, 8, 8);
+      }
+
+      if (game.clashState) {
+        const cw = Math.min(420, width * 0.72);
+        const ch = 22;
+        const bx = cx - cw * 0.5;
+        const by = height * 0.28;
+        ctx.fillStyle = '#090b12';
+        ctx.fillRect(bx - 3, by - 3, cw + 6, ch + 6);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(bx, by, cw * game.clashState.balance, ch);
+        ctx.fillStyle = '#fb7185';
+        ctx.fillRect(bx + cw * game.clashState.balance, by, cw * (1 - game.clashState.balance), ch);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(bx + cw * game.clashState.balance - 2, by - 4, 4, ch + 8);
+      }
+
+      if (game.bannerTimer > 0 && game.bannerText) {
+        ctx.save();
+        ctx.font = '900 18px monospace';
+        ctx.textAlign = 'center';
+        const tw = ctx.measureText(game.bannerText).width + 28;
+        ctx.fillStyle = 'rgba(9, 11, 18, 0.86)';
+        ctx.fillRect(cx - tw * 0.5, height * 0.36 - 22, tw, 32);
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(cx - tw * 0.5, height * 0.36 - 22, tw, 32);
+        ctx.fillStyle = '#facc15';
+        ctx.fillText(game.bannerText, cx, height * 0.36);
+        ctx.restore();
+      }
+    }
+
+    let lastFrameTime = performance.now();
+    function gameLoop(timestamp) {
+      const dt = (timestamp - lastFrameTime) / 1000;
+      lastFrameTime = timestamp;
+
       update(dt);
-      render();
+
+      ctx.save();
+      if (game.shake > 0) {
+        const sx = (Math.random() - 0.5) * game.shake;
+        const sy = (Math.random() - 0.5) * game.shake;
+        ctx.translate(sx, sy);
+      }
+
+      drawBackground();
+      if (game.active && player && enemy) {
+        drawFighter(enemy);
+        drawFighter(player);
+        drawEffects();
+        drawPixelArcadeHUD();
+      }
+      ctx.restore();
+
       requestAnimationFrame(gameLoop);
     }
 
-    // ==================== 11. 联机引擎（PeerJS + 沙盒 BroadcastChannel 降级） ====================
+    // ==================== 11. 联机引擎（双人独立选角锁定 + WebRTC NAT穿透 + 沙盒降级） ====================
     const netStatusText = document.getElementById('netStatusText');
+    const netLobbyPicks = document.getElementById('netLobbyPicks');
     const inputRoomCode = document.getElementById('inputRoomCode');
     const btnCopyInvite = document.getElementById('btnCopyInvite');
+    const btnStartOnlineMatch = document.getElementById('btnStartOnlineMatch');
+
+    function updateOnlineLobbyUI() {
+      if (!net.roomCode) {
+        netLobbyPicks.textContent = '';
+        btnStartOnlineMatch.classList.add('hidden');
+        return;
+      }
+      const myName = net.myPick === 'kaze' ? '五条悟' : '两面宿傩';
+      const remoteName = net.remotePick ? (net.remotePick === 'kaze' ? '五条悟' : '两面宿傩') : '等待加入/选择...';
+      if (net.role === 'HOST') {
+        netLobbyPicks.textContent = `房间 [${net.roomCode}] | 房主(你): ${myName}  VS  好友: ${remoteName}`;
+        if (net.connected && net.remotePick) {
+          btnStartOnlineMatch.classList.remove('hidden');
+        } else {
+          btnStartOnlineMatch.classList.add('hidden');
+        }
+      } else {
+        netLobbyPicks.textContent = `房间 [${net.roomCode}] | 房主: ${remoteName}  VS  客机(你): ${myName}`;
+        btnStartOnlineMatch.classList.add('hidden');
+      }
+    }
+
+    function launchOnlineMatchAsHost() {
+      if (net.role !== 'HOST' || !net.connected || !net.remotePick) return;
+      const hostChar = net.myPick || 'kaze';
+      const guestChar = net.remotePick || 'ignis';
+      sendNetMessage({
+        type: 'MATCH_BEGIN',
+        hostChar,
+        guestChar
+      });
+      startDuel(hostChar, guestChar);
+    }
 
     function handleNetPacket(msg) {
       if (!msg || !msg.type) return;
-      if (msg.type === 'HELLO_PICK') {
-        net.remotePick = msg.pick;
+      if (msg.type === 'LOBBY_SYNC') {
+        net.connected = true;
+        if (msg.pick) net.remotePick = msg.pick;
+        updateOnlineLobbyUI();
         if (net.role === 'HOST') {
-          netStatusText.textContent = `好友已加入房间 [${net.roomCode}]，双方已选定阵容，准备开战！`;
-          startDuel(net.myPick, net.remotePick);
-          sendNetMessage({ type: 'START_MATCH', hostPick: net.myPick, guestPick: net.remotePick });
+          netStatusText.textContent = `✅ 好友已连入房间！双方可自由点击下方卡片切换角色，确认后点“双方就绪·开始联机”`;
         } else {
-          netStatusText.textContent = `已连接房间 [${net.roomCode}]，等待房主开启对局...`;
+          netStatusText.textContent = `✅ 已连通房主！请点击下方卡片选择你的角色，等待房主点击开始`;
         }
-      } else if (msg.type === 'START_MATCH') {
-        net.remotePick = msg.hostPick;
-        startDuel(msg.guestPick || net.myPick, msg.hostPick);
+      } else if (msg.type === 'MATCH_BEGIN') {
+        net.remotePick = msg.hostChar;
+        net.myPick = msg.guestChar;
+        startDuel(msg.guestChar, msg.hostChar);
+      } else if (msg.type === 'ROUND_SYNC') {
+        if (net.role === 'GUEST' && game.active && game.roundPhase === 'FIGHT') {
+          game.playerWins = msg.enemyWins;
+          game.enemyWins = msg.playerWins;
+          game.roundOutcome = msg.roundOutcome === 'P1_WIN' ? 'P2_WIN' : (msg.roundOutcome === 'P2_WIN' ? 'P1_WIN' : 'DRAW');
+          game.roundPhase = 'KO_SLOWMO';
+          game.phaseTimer = 1.45;
+          game.timeScale = 0.28;
+        }
       } else if (msg.type === 'STATE_SYNC') {
         net.remoteTargetPos = { nx: msg.nx, gyOff: msg.gyOff };
         if (enemy) {
@@ -4643,9 +4475,12 @@
           if (enemy.beast && typeof msg.beastHp === 'number') {
             enemy.beast.hp = msg.beastHp;
           }
+          if (enemy.hp <= 0 && game.roundPhase === 'FIGHT') {
+            checkRoundEnd();
+          }
         }
       } else if (msg.type === 'ACTION') {
-        if (!enemy || !player) return;
+        if (!enemy || !player || !game.active) return;
         if (msg.act === 'JUMP') triggerJump(enemy);
         else if (msg.act === 'ATTACK') triggerAttack(enemy);
         else if (msg.act === 'DASH') triggerDash(enemy);
@@ -4670,17 +4505,29 @@
       };
     }
 
+    function startLobbyHeartbeat() {
+      if (net.lobbyHeartbeat) clearInterval(net.lobbyHeartbeat);
+      net.lobbyHeartbeat = setInterval(() => {
+        if (game.mode === 'ONLINE' && net.roomCode && !game.active) {
+          sendNetMessage({ type: 'LOBBY_SYNC', pick: net.myPick });
+        }
+      }, 650);
+    }
+
     function initRoomConnection(code, role) {
       net.roomCode = code.toUpperCase();
       net.role = role;
-      net.connected = true;
+      net.connected = false;
+      net.remotePick = null;
       btnCopyInvite.classList.remove('hidden');
       setupBroadcastFallback(net.roomCode, role);
+      startLobbyHeartbeat();
+      updateOnlineLobbyUI();
 
       const isSandboxedOrigin = !window.isSecureContext || window.location.origin === 'null' || window.location.protocol === 'about:';
       if (isSandboxedOrigin || typeof Peer === 'undefined') {
-        netStatusText.textContent = `房间 [${net.roomCode}] 已就绪（沙盒本地同源联机通道已启用，部署到域名后自动启用 WebRTC 跨网联机）`;
-        sendNetMessage({ type: 'HELLO_PICK', pick: net.myPick });
+        netStatusText.textContent = `房间 [${net.roomCode}] 本地联机通道已就绪（请确保通过 https:// 访问以开启全网 WebRTC）`;
+        sendNetMessage({ type: 'LOBBY_SYNC', pick: net.myPick });
         return;
       }
 
@@ -4690,35 +4537,58 @@
           net.peer = null;
         }
         const peerId = role === 'HOST' ? `JJK_SHINJUKU_${net.roomCode}` : undefined;
-        const peer = new Peer(peerId, { debug: 0 });
+        const peer = new Peer(peerId, {
+          debug: 0,
+          config: {
+            iceServers: [
+              { urls: 'stun:stun.l.google.com:19302' },
+              { urls: 'stun:stun1.l.google.com:19302' },
+              { urls: 'stun:global.stun.twilio.com:3478' }
+            ]
+          }
+        });
         net.peer = peer;
 
         peer.on('open', () => {
           if (role === 'HOST') {
-            netStatusText.textContent = `房间 [${net.roomCode}] 已创建！等待好友加入...`;
+            netStatusText.textContent = `房间 [${net.roomCode}] 已创建！请复制邀请链接发给好友`;
           } else {
-            const conn = peer.connect(`JJK_SHINJUKU_${net.roomCode}`, { reliable: false });
+            netStatusText.textContent = `正在连接房间 [${net.roomCode}]...`;
+            const conn = peer.connect(`JJK_SHINJUKU_${net.roomCode}`, { reliable: true });
             net.conn = conn;
             conn.on('open', () => {
-              netStatusText.textContent = `已通过 WebRTC 连通房间 [${net.roomCode}]！`;
-              sendNetMessage({ type: 'HELLO_PICK', pick: net.myPick });
+              net.connected = true;
+              netStatusText.textContent = `✅ 已连接房间 [${net.roomCode}]！请点击下方卡片选人`;
+              sendNetMessage({ type: 'LOBBY_SYNC', pick: net.myPick });
+              updateOnlineLobbyUI();
             });
             conn.on('data', handleNetPacket);
+            conn.on('close', () => {
+              net.connected = false;
+              netStatusText.textContent = '⚠️ 房主已断开连接';
+            });
           }
         });
 
         peer.on('connection', conn => {
           net.conn = conn;
-          netStatusText.textContent = `好友已通过 WebRTC 连入房间 [${net.roomCode}]！`;
           conn.on('open', () => {
-            sendNetMessage({ type: 'HELLO_PICK', pick: net.myPick });
+            net.connected = true;
+            netStatusText.textContent = `✅ 好友已加入房间 [${net.roomCode}]！双方选好角色后点击开始`;
+            sendNetMessage({ type: 'LOBBY_SYNC', pick: net.myPick });
+            updateOnlineLobbyUI();
           });
           conn.on('data', handleNetPacket);
+          conn.on('close', () => {
+            net.connected = false;
+            net.remotePick = null;
+            updateOnlineLobbyUI();
+            netStatusText.textContent = '⚠️ 好友已离开房间';
+          });
         });
 
-        peer.on('error', () => {
-          netStatusText.textContent = `房间 [${net.roomCode}] 本地频道已就绪（WebRTC 信令受限时自动使用同源频道）`;
-          sendNetMessage({ type: 'HELLO_PICK', pick: net.myPick });
+        peer.on('error', err => {
+          netStatusText.textContent = `⚠️ 信令重连中(${err.type || 'network'})，请确认房间号正确或稍候重试`;
         });
       } catch (_) {
         netStatusText.textContent = `房间 [${net.roomCode}] 已就绪`;
@@ -4740,6 +4610,8 @@
       initRoomConnection(code, 'GUEST');
     });
 
+    btnStartOnlineMatch.addEventListener('click', launchOnlineMatchAsHost);
+
     btnCopyInvite.addEventListener('click', () => {
       if (!net.roomCode) return;
       const baseUrl = `${window.location.origin}${window.location.pathname}`;
@@ -4752,11 +4624,6 @@
       document.body.removeChild(ta);
       netStatusText.textContent = `已复制邀请链接：${inviteUrl}`;
     });
-
-    const urlRoomParam = new URLSearchParams(window.location.search).get('room');
-    if (urlRoomParam) {
-      inputRoomCode.value = urlRoomParam.toUpperCase();
-    }
 
     // ==================== 12. 键盘、鼠标、虚拟摇杆与界面按钮事件绑定 ====================
     window.addEventListener('keydown', e => {
@@ -5006,37 +4873,59 @@
     });
 
     // 模式、阵营自定义与快捷选人绑定
+    function switchGameMode(targetMode) {
+      game.mode = targetMode;
+      document.querySelectorAll('.mode-btn').forEach(b => {
+        b.classList.toggle('active', b.getAttribute('data-mode') === targetMode);
+      });
+      const diffGroup = document.getElementById('aiDiffGroup');
+      const onlinePanel = document.getElementById('onlineRoomPanel');
+      const localRosterSetup = document.getElementById('localRosterSetup');
+
+      if (game.mode === 'ONLINE') {
+        diffGroup.classList.add('hidden');
+        localRosterSetup.classList.add('hidden');
+        onlinePanel.classList.remove('hidden');
+        highlightPickedCard(net.myPick);
+      } else if (game.mode === 'PVP') {
+        diffGroup.classList.add('hidden');
+        onlinePanel.classList.add('hidden');
+        localRosterSetup.classList.remove('hidden');
+        highlightPickedCard(game.p1Type);
+      } else {
+        diffGroup.classList.remove('hidden');
+        onlinePanel.classList.add('hidden');
+        localRosterSetup.classList.remove('hidden');
+        highlightPickedCard(game.p1Type);
+      }
+      updateControlsHintText();
+    }
+
+    function highlightPickedCard(type) {
+      document.getElementById('pickKaze').classList.toggle('selected-pick', type === 'kaze');
+      document.getElementById('pickIgnis').classList.toggle('selected-pick', type === 'ignis');
+    }
+
     document.querySelectorAll('.mode-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        game.mode = btn.getAttribute('data-mode');
-        const diffGroup = document.getElementById('aiDiffGroup');
-        const onlinePanel = document.getElementById('onlineRoomPanel');
-        const localRosterSetup = document.getElementById('localRosterSetup');
-
-        if (game.mode === 'ONLINE') {
-          diffGroup.classList.add('hidden');
-          localRosterSetup.classList.add('hidden');
-          onlinePanel.classList.remove('hidden');
-        } else if (game.mode === 'PVP') {
-          diffGroup.classList.add('hidden');
-          onlinePanel.classList.add('hidden');
-          localRosterSetup.classList.remove('hidden');
-        } else {
-          diffGroup.classList.remove('hidden');
-          onlinePanel.classList.add('hidden');
-          localRosterSetup.classList.remove('hidden');
-        }
-        updateControlsHintText();
+        switchGameMode(btn.getAttribute('data-mode'));
       });
     });
+
+    const urlRoomParam = new URLSearchParams(window.location.search).get('room');
+    if (urlRoomParam) {
+      const cleanRoom = urlRoomParam.trim().toUpperCase();
+      inputRoomCode.value = cleanRoom;
+      switchGameMode('ONLINE');
+      initRoomConnection(cleanRoom, 'GUEST');
+    }
 
     document.querySelectorAll('.p1-pick-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('.p1-pick-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         game.p1Type = btn.getAttribute('data-p1');
+        highlightPickedCard(game.p1Type);
       });
     });
 
@@ -5063,25 +4952,25 @@
     function selectFighterCard(type) {
       net.myPick = type;
       game.p1Type = type;
+      highlightPickedCard(type);
       document.querySelectorAll('.p1-pick-btn').forEach(b => {
         b.classList.toggle('active', b.getAttribute('data-p1') === type);
       });
 
       if (game.mode === 'ONLINE') {
+        updateOnlineLobbyUI();
         if (!net.roomCode) {
-          netStatusText.textContent = `已选定 ${type === 'kaze' ? '五条悟' : '两面宿傩'}，请先创建或加入联机房间`;
+          netStatusText.textContent = `已选择 ${type === 'kaze' ? '五条悟' : '两面宿傩'}，请先创建或加入联机房间`;
           return;
         }
-        sendNetMessage({ type: 'HELLO_PICK', pick: type });
-        if (net.role === 'GUEST') {
-          netStatusText.textContent = `已选定 ${type === 'kaze' ? '五条悟' : '两面宿傩'}，正在进入对局...`;
-          startDuel(type, net.remotePick || (type === 'kaze' ? 'ignis' : 'kaze'));
-        }
+        sendNetMessage({ type: 'LOBBY_SYNC', pick: type });
+        netStatusText.textContent = net.role === 'HOST'
+          ? `✅ 你已选定 ${type === 'kaze' ? '五条悟' : '两面宿傩'}（可随时点击另一张卡片更换），好友选好后点“开始联机”`
+          : `✅ 你已选定 ${type === 'kaze' ? '五条悟' : '两面宿傩'}（可随时点击卡片更换），等待房主点击开始`;
         return;
       }
 
-      const oppChoice = game.p2Type === type ? type : game.p2Type;
-      startDuel(type, oppChoice);
+      startDuel(type, game.p2Type);
     }
 
     document.getElementById('pickKaze').addEventListener('click', () => selectFighterCard('kaze'));
@@ -5098,8 +4987,6 @@
 
     const rankOverlay = document.getElementById('rankOverlay');
     document.getElementById('btnOpenRank').addEventListener('click', async () => {
-      document.getElementById('ghRepoInput').value = accountState.ghConfig.repo || 'SocialDisabled/game';
-      document.getElementById('ghTokenInput').value = accountState.ghConfig.token || '';
       renderLeaderboardTable();
       rankOverlay.classList.remove('hidden');
       await pullFromGitHubSaved();
@@ -5108,33 +4995,51 @@
       rankOverlay.classList.add('hidden');
     });
     document.getElementById('btnRefreshRank').addEventListener('click', pullFromGitHubSaved);
-    document.getElementById('btnSaveGhCfg').addEventListener('click', async () => {
-      const repoVal = (document.getElementById('ghRepoInput').value || '').trim();
-      const tokenVal = (document.getElementById('ghTokenInput').value || '').trim();
-      accountState.ghConfig.repo = repoVal || 'SocialDisabled/game';
-      accountState.ghConfig.token = tokenVal;
-      try {
-        localStorage.setItem(GH_CFG_KEY, JSON.stringify(accountState.ghConfig));
-      } catch (_) {}
-      await pullFromGitHubSaved();
-      if (tokenVal) {
-        await pushToGitHubSaved('chore(saved): sync leaderboard configuration');
-      }
+    document.getElementById('btnExportSavedJson').addEventListener('click', () => {
+      const jsonStr = JSON.stringify(buildSavedLeaderboardPayload(), null, 2);
+      const blob = new Blob([jsonStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'leaderboard.json';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
     });
 
     function returnToMenu() {
       game.active = false;
+      game.roundPhase = 'FIGHT';
+      game.timeScale = 1;
+      game.hitstop = 0;
+      game.shake = 0;
+      game.finisherPreClash = null;
+      game.clashState = null;
+      worldSlashWarning = null;
+      activeShrine = null;
+      orbs = [];
+      trackingSlashes = [];
       clearAllHeldKeys();
+      resetJoystick();
       document.getElementById('koOverlay').classList.add('hidden');
       document.getElementById('selectOverlay').classList.remove('hidden');
       document.getElementById('btnBackMenu').classList.add('hidden');
       document.getElementById('skillDock').classList.add('hidden');
       document.getElementById('touchPad').classList.add('hidden');
+      if (game.mode === 'ONLINE') {
+        updateOnlineLobbyUI();
+        sendNetMessage({ type: 'LOBBY_SYNC', pick: net.myPick });
+      }
     }
 
     document.getElementById('btnBackMenu').addEventListener('click', returnToMenu);
     document.getElementById('btnChangeFighter').addEventListener('click', returnToMenu);
     document.getElementById('btnPlayAgain').addEventListener('click', () => {
+      if (game.mode === 'ONLINE') {
+        returnToMenu();
+        return;
+      }
       startDuel(game.p1Type, game.p2Type);
     });
 
