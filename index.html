@@ -2297,13 +2297,18 @@
       role: null, // 'HOST' | 'GUEST'
       roomCode: '',
       peer: null,
-      conn: null,
+      conn: null,      // 可靠通道：选人/开局/回合结算等控制消息
+      fastConn: null,  // 非可靠乱序通道：高频位置状态，避免丢包重传堆积造成卡顿
       bChannel: null,
       connected: false,
       myPick: 'kaze',
       remotePick: null,
       lobbyHeartbeat: null,
       syncTimer: 0,
+      lastSyncAt: 0,
+      seq: 0,
+      lastSeq: 0,
+      reconnectTimer: null,
       remoteTargetPos: null
     };
 
@@ -2576,8 +2581,12 @@
 
     function sendNetMessage(payload) {
       if (game.mode !== 'ONLINE') return;
-      if (net.conn && net.conn.open) {
-        try { net.conn.send(payload); } catch (_) {}
+      // 位置同步走非可靠乱序通道，丢一个包无所谓，但不会因重传队头阻塞把一端拖卡
+      const isState = payload.type === 'STATE_SYNC';
+      if (isState) payload.seq = ++net.seq;
+      const target = (isState && net.fastConn && net.fastConn.open) ? net.fastConn : net.conn;
+      if (target && target.open) {
+        try { target.send(payload); } catch (_) {}
       }
       if (net.bChannel && net.roomCode) {
         try {
@@ -2626,6 +2635,10 @@
       game.playerWins = 0;
       game.enemyWins = 0;
       game.active = true;
+      // 新对局从序号 0 重新计数，避免重连/换房后旧序号把状态包全部误判为重复
+      net.seq = 0;
+      net.lastSeq = 0;
+      net.lastSyncAt = 0;
       setupRoundPositions();
       document.getElementById('selectOverlay').classList.add('hidden');
       document.getElementById('koOverlay').classList.add('hidden');
@@ -3260,6 +3273,8 @@
 
     function checkRoundEnd() {
       if (!player || !enemy || game.roundPhase !== 'FIGHT') return;
+      // 联机时客机不自行判胜负，统一等房主的 ROUND_SYNC，避免两端回合计数错乱
+      if (game.mode === 'ONLINE' && net.role === 'GUEST') return;
       const pDead = player.hp <= 0;
       const eDead = enemy.hp <= 0;
       if (!pDead && !eDead) return;
@@ -3516,14 +3531,20 @@
       if (net.remoteTargetPos) {
         const targetX = Math.max(44, Math.min(width - 44, net.remoteTargetPos.nx * width));
         const targetY = Math.max(60, Math.min(groundY, groundY - net.remoteTargetPos.gyOff));
-        enemy.x += (targetX - enemy.x) * Math.min(1, dt * 18);
-        enemy.y += (targetY - enemy.y) * Math.min(1, dt * 18);
+        const lerp = Math.min(1, dt * 24);
+        enemy.x += (targetX - enemy.x) * lerp;
+        enemy.y += (targetY - enemy.y) * lerp;
+        // 网络抖动导致落后过多时直接吸附，避免远端角色一直"飘着追"
+        if (Math.abs(targetX - enemy.x) > 220) enemy.x = targetX;
+        if (Math.abs(targetY - enemy.y) > 220) enemy.y = targetY;
         enemy.onGround = enemy.y >= groundY - 2;
       }
 
-      net.syncTimer += dt;
-      if (net.syncTimer >= 0.033) {
-        net.syncTimer = 0;
+      // 用真实时间控制 20Hz 发包：不受 hitstop/慢动作影响，也不会掉帧时频率漂移
+      const now = performance.now();
+      if (!net.lastSyncAt) net.lastSyncAt = now;
+      if (now - net.lastSyncAt >= 50) {
+        net.lastSyncAt = now;
         sendNetMessage({
           type: 'STATE_SYNC',
           nx: player.x / Math.max(1, width),
@@ -3662,12 +3683,14 @@
       }
 
       updateMahoragaCompanion(player, enemy, dt);
-      updateMahoragaCompanion(enemy, player, dt);
+      // 联机时远端角色的魔虚罗由对方同步，本地不再代跑，避免重复造成伤害与位移
+      if (game.mode !== 'ONLINE') updateMahoragaCompanion(enemy, player, dt);
 
       syncOnlineState(clampedDt);
       updateSkillDockUI();
 
-      if (player.onGround && enemy.onGround) {
+      // 联机时不能本地互推：两端各自推自己的角色会和网络位置反复拉扯，表现为"角色莫名自己走"
+      if (game.mode !== 'ONLINE' && player.onGround && enemy.onGround) {
         const diff = enemy.x - player.x;
         const minGap = 44;
         if (Math.abs(diff) < minGap) {
@@ -4428,6 +4451,11 @@
 
     function handleNetPacket(msg) {
       if (!msg || !msg.type) return;
+      // 同一条状态可能经 WebRTC 与 BroadcastChannel 各送达一次，用序号丢弃重复包
+      if (typeof msg.seq === 'number') {
+        if (msg.seq <= net.lastSeq) return;
+        net.lastSeq = msg.seq;
+      }
       if (msg.type === 'LOBBY_SYNC') {
         net.connected = true;
         if (msg.pick) net.remotePick = msg.pick;
@@ -4451,6 +4479,8 @@
           game.timeScale = 0.28;
         }
       } else if (msg.type === 'STATE_SYNC') {
+        // 非对局中忽略残留状态包，避免选人界面背后角色被旧数据拖动
+        if (!game.active || game.mode !== 'ONLINE') return;
         net.remoteTargetPos = { nx: msg.nx, gyOff: msg.gyOff };
         if (enemy) {
           enemy.vx = msg.vx;
@@ -4471,7 +4501,8 @@
           if (enemy.beast && typeof msg.beastHp === 'number') {
             enemy.beast.hp = msg.beastHp;
           }
-          if (enemy.hp <= 0 && game.roundPhase === 'FIGHT') {
+          // 回合胜负统一由房主裁决，客机只接收 ROUND_SYNC，避免两端各判各的
+          if (enemy.hp <= 0 && game.roundPhase === 'FIGHT' && net.role === 'HOST') {
             checkRoundEnd();
           }
         }
@@ -4510,11 +4541,69 @@
       }, 650);
     }
 
+    // 控制通道：可靠有序，负责选人/开局/回合结算等不能丢的消息
+    function bindControlChannel(conn, readyText) {
+      conn.on('open', () => {
+        net.connected = true;
+        netStatusText.textContent = readyText;
+        sendNetMessage({ type: 'LOBBY_SYNC', pick: net.myPick });
+        updateOnlineLobbyUI();
+      });
+      conn.on('data', handleNetPacket);
+      conn.on('error', () => {});
+      conn.on('close', () => {
+        net.connected = false;
+        updateOnlineLobbyUI();
+        if (net.role === 'HOST') {
+          net.remotePick = null;
+          updateOnlineLobbyUI();
+          netStatusText.textContent = '⚠️ 好友已离开房间';
+        } else {
+          netStatusText.textContent = '⚠️ 与房主的连接中断，正在尝试重连...';
+          scheduleGuestReconnect();
+        }
+      });
+    }
+
+    // 状态通道：非可靠乱序，高频位置包丢了直接被下一包覆盖，不会排队堆积
+    function bindFastChannel(conn) {
+      net.fastConn = conn;
+      conn.on('data', handleNetPacket);
+      conn.on('error', () => {});
+      conn.on('close', () => {
+        if (net.fastConn === conn) net.fastConn = null;
+      });
+    }
+
+    function scheduleGuestReconnect() {
+      if (net.role !== 'GUEST' || !net.roomCode || !net.peer || net.peer.destroyed || net.reconnectTimer) return;
+      net.reconnectTimer = setTimeout(() => {
+        net.reconnectTimer = null;
+        if (net.role !== 'GUEST' || !net.roomCode || !net.peer || net.peer.destroyed) return;
+        try {
+          const hostId = `JJK_SHINJUKU_${net.roomCode}`;
+          const conn = net.peer.connect(hostId, { reliable: true, metadata: { fast: false } });
+          net.conn = conn;
+          bindControlChannel(conn, `✅ 已重新连接房间 [${net.roomCode}]，请重新确认角色`);
+          bindFastChannel(net.peer.connect(hostId, { reliable: false, unordered: true, metadata: { fast: true } }));
+        } catch (_) {}
+      }, 1500);
+    }
+
     function initRoomConnection(code, role) {
       net.roomCode = code.toUpperCase();
       net.role = role;
       net.connected = false;
       net.remotePick = null;
+      net.conn = null;
+      net.fastConn = null;
+      net.seq = 0;
+      net.lastSeq = 0;
+      net.lastSyncAt = 0;
+      if (net.reconnectTimer) {
+        clearTimeout(net.reconnectTimer);
+        net.reconnectTimer = null;
+      }
       btnCopyInvite.classList.remove('hidden');
       setupBroadcastFallback(net.roomCode, role);
       startLobbyHeartbeat();
@@ -4550,37 +4639,22 @@
             netStatusText.textContent = `房间 [${net.roomCode}] 已创建！请复制邀请链接发给好友`;
           } else {
             netStatusText.textContent = `正在连接房间 [${net.roomCode}]...`;
-            const conn = peer.connect(`JJK_SHINJUKU_${net.roomCode}`, { reliable: true });
+            const hostId = `JJK_SHINJUKU_${net.roomCode}`;
+            const conn = peer.connect(hostId, { reliable: true, metadata: { fast: false } });
             net.conn = conn;
-            conn.on('open', () => {
-              net.connected = true;
-              netStatusText.textContent = `✅ 已连接房间 [${net.roomCode}]！请点击下方卡片选人`;
-              sendNetMessage({ type: 'LOBBY_SYNC', pick: net.myPick });
-              updateOnlineLobbyUI();
-            });
-            conn.on('data', handleNetPacket);
-            conn.on('close', () => {
-              net.connected = false;
-              netStatusText.textContent = '⚠️ 房主已断开连接';
-            });
+            bindControlChannel(conn, `✅ 已连接房间 [${net.roomCode}]！请点击下方卡片选人`);
+            bindFastChannel(peer.connect(hostId, { reliable: false, unordered: true, metadata: { fast: true } }));
           }
         });
 
         peer.on('connection', conn => {
+          // 房主会收到两条连接：一条可靠控制通道，一条非可靠状态通道
+          if (conn.metadata && conn.metadata.fast) {
+            bindFastChannel(conn);
+            return;
+          }
           net.conn = conn;
-          conn.on('open', () => {
-            net.connected = true;
-            netStatusText.textContent = `✅ 好友已加入房间 [${net.roomCode}]！双方选好角色后点击开始`;
-            sendNetMessage({ type: 'LOBBY_SYNC', pick: net.myPick });
-            updateOnlineLobbyUI();
-          });
-          conn.on('data', handleNetPacket);
-          conn.on('close', () => {
-            net.connected = false;
-            net.remotePick = null;
-            updateOnlineLobbyUI();
-            netStatusText.textContent = '⚠️ 好友已离开房间';
-          });
+          bindControlChannel(conn, `✅ 好友已加入房间 [${net.roomCode}]！双方选好角色后点击开始`);
         });
 
         peer.on('error', err => {
@@ -4882,6 +4956,7 @@
         localRosterSetup.classList.add('hidden');
         onlinePanel.classList.remove('hidden');
         highlightPickedCard(net.myPick);
+        updateOnlineLobbyUI();
       } else if (game.mode === 'PVP') {
         diffGroup.classList.add('hidden');
         onlinePanel.classList.add('hidden');
@@ -5023,6 +5098,10 @@
       document.getElementById('skillDock').classList.add('hidden');
       document.getElementById('touchPad').classList.add('hidden');
       if (game.mode === 'ONLINE') {
+        // 回到选人界面时清掉上一局残留的同步状态，并主动广播当前选择
+        net.remoteTargetPos = null;
+        net.lastSeq = 0;
+        net.lastSyncAt = 0;
         updateOnlineLobbyUI();
         sendNetMessage({ type: 'LOBBY_SYNC', pick: net.myPick });
       }
