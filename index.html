@@ -1088,13 +1088,12 @@
       lockUntil: 0
     };
 
+    // 账号库不再读写 localStorage，仓库 saved/leaderboard.json 是唯一权威数据源。
+    // 登录后只在内存里保存当前用户名；刷新页面即退出，避免本地残留幽灵号。
     try {
-      const localDb = JSON.parse(localStorage.getItem(AUTH_STORE_KEY) || 'null');
-      if (localDb && localDb.users) {
-        accountState.db = localDb;
-      }
       const savedUser = localStorage.getItem(AUTH_SESSION_KEY);
-      if (savedUser && accountState.db.users[savedUser]) {
+      if (savedUser) {
+        // 仅记住用户名，是否真实存在由 pullFromGitHubSaved 拉取仓库后判定
         accountState.currentUser = savedUser;
       }
     } catch (_) {}
@@ -1137,10 +1136,8 @@
     }
 
     function saveLocalLeaderboardDB() {
+      // 不再写入 localStorage；账号库只存在于内存，权威数据在仓库
       accountState.db.updatedAt = new Date().toISOString();
-      try {
-        localStorage.setItem(AUTH_STORE_KEY, JSON.stringify(accountState.db));
-      } catch (_) {}
     }
 
     function buildSavedLeaderboardPayload() {
@@ -2690,6 +2687,10 @@
       game.enemyWins = 0;
       game.active = true;
       landscapeBattleActive = true;
+      // 新对局必须清掉上一局的角色对象：setupRoundPositions 会优先沿用 player.type，
+      // 不清空的话换角色后仍用旧角色（选了 B 却还是 A，要刷新才能换）。
+      player = null;
+      enemy = null;
       // 开局瞬间先把舞台切到横屏并重算画布，再按横屏尺寸放置角色
       applyAutoLandscape();
       resizeCanvas();
@@ -5203,7 +5204,9 @@
         return;
       }
 
-      startDuel(type, game.p2Type);
+      // 单人/本地模式：点大卡片选人时，对手自动用另一个角色（避免连续换人后两人同角）
+      const rival = game.p2Type === type ? (type === 'kaze' ? 'ignis' : 'kaze') : game.p2Type;
+      startDuel(type, rival);
     }
 
     document.getElementById('pickKaze').addEventListener('click', () => selectFighterCard('kaze'));
@@ -5319,7 +5322,7 @@
 
     refreshAccountUI();
     renderLeaderboardTable();
-    pullFromGitHubSaved();
+    // 不在页面加载时自动校验账号：只在登录/注册/手动刷新/打开榜单时才拉取，避免反复请求
 
     window.onload = () => {
       resizeCanvas();
