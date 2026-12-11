@@ -1547,6 +1547,9 @@
     const LANDSCAPE_MAX_SHORT_SIDE = 900;
     let lastOrientationForce = null;
     let resizeDebounceTimer = null;
+    // 横屏只在真实对局中生效。用独立开关而非 game.active，
+    // 因为首次 resizeCanvas() 发生在 game 声明之前，直接读 game 会触发暂时性死区错误。
+    let landscapeBattleActive = false;
 
     function isTouchDevice() {
       return window.matchMedia('(pointer: coarse)').matches || ('ontouchstart' in window);
@@ -1559,6 +1562,11 @@
     }
 
     function shouldForceLandscape() {
+      // 只有在真正对局中才强制横屏；选人/注册/结算界面保持手机自然竖屏
+      if (!landscapeBattleActive) {
+        lastOrientationForce = false;
+        return false;
+      }
       if (!isTouchDevice()) return false;
       const vp = getViewportSize();
       const diff = vp.h - vp.w;
@@ -2659,6 +2667,10 @@
       game.playerWins = 0;
       game.enemyWins = 0;
       game.active = true;
+      landscapeBattleActive = true;
+      // 开局瞬间先把舞台切到横屏并重算画布，再按横屏尺寸放置角色
+      applyAutoLandscape();
+      resizeCanvas();
       // 新对局从序号 0 重新计数，避免重连/换房后旧序号把状态包全部误判为重复
       net.seq = 0;
       net.lastSeq = 0;
@@ -3245,6 +3257,9 @@
     function openMatchKoScreen(koTitle, subText, sceneKey, quoteText, winnerSide) {
       game.roundPhase = 'MATCH_OVER';
       game.active = false;
+      landscapeBattleActive = false;
+      // 对局结束回到竖屏，方便看结算与点按钮
+      resizeCanvas();
       clearAllHeldKeys();
       document.getElementById('skillDock').classList.add('hidden');
 
@@ -5104,6 +5119,9 @@
 
     function returnToMenu() {
       game.active = false;
+      landscapeBattleActive = false;
+      // 返回选人界面恢复竖屏，注册/选人都能正常操作
+      resizeCanvas();
       game.roundPhase = 'FIGHT';
       game.timeScale = 1;
       game.hitstop = 0;
