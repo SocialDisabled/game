@@ -1194,12 +1194,19 @@
         }
         saveLocalLeaderboardDB();
         if (syncEl) syncEl.textContent = `✅ 已同步最新公开榜单 (${GITHUB_SAVED_PATH})`;
-      } else if (syncEl) {
-        syncEl.textContent = `💾 网络不可用，当前显示本地缓存档案`;
+      } else {
+        // 不退回 localStorage：权威数据源不可达时清空账号并报错，杜绝幽灵号
+        accountState.db.users = {};
+        accountState.currentUser = null;
+        try {
+          localStorage.removeItem(AUTH_STORE_KEY);
+          localStorage.removeItem(AUTH_SESSION_KEY);
+        } catch (_) {}
+        if (syncEl) syncEl.textContent = `❌ 无法连接榜单服务器，账号功能不可用，请检查网络后重试`;
       }
       refreshAccountUI();
       renderLeaderboardTable();
-      return verified; // true=仓库数据已确认，false=网络失败只能用本地缓存
+      return verified; // true=仓库数据已确认，false=网络失败，账号不可用
     }
 
     async function syncSavedRecord(eventType, username) {
@@ -1279,10 +1286,15 @@
         return;
       }
 
-      // 尝试以仓库为准校验；手机网络访问 raw.githubusercontent 失败时降级用本地缓存
+      // 必须先连上权威榜单才允许注册，不读本地缓存，杜绝幽灵号
       statusMsg.textContent = '⏳ 正在校验账号...';
       statusMsg.style.color = '#facc15';
-      await pullFromGitHubSaved();
+      const regVerified = await pullFromGitHubSaved();
+      if (!regVerified) {
+        statusMsg.textContent = '❌ 无法连接榜单服务器，请检查网络后重试';
+        statusMsg.style.color = '#ef4444';
+        return;
+      }
       if (accountState.db.users[username]) {
         statusMsg.textContent = '❌ 该账号已被注册，请直接登录';
         statusMsg.style.color = '#ef4444';
@@ -1331,7 +1343,12 @@
       // 尝试以仓库为准校验；网络失败时降级用本地缓存，避免手机上完全无法登录
       statusMsg.textContent = '⏳ 正在校验账号...';
       statusMsg.style.color = '#facc15';
-      await pullFromGitHubSaved();
+      const loginVerified = await pullFromGitHubSaved();
+      if (!loginVerified) {
+        statusMsg.textContent = '❌ 无法连接榜单服务器，请检查网络后重试';
+        statusMsg.style.color = '#ef4444';
+        return;
+      }
 
       const userRec = accountState.db.users[username];
       if (!userRec) {
@@ -3615,6 +3632,14 @@
     function syncOnlineState(dt) {
       if (game.mode !== 'ONLINE' || !player || !enemy) return;
 
+      // 联机时不跑 stepFighter(enemy,...)，enemy 镜像的冷却需要在这里递减，
+      // 否则永远停在初始值（Q=5/E=6/R=15），对方的技能 ACTION 会全被冷却检查吞掉。
+      if (enemy.skill1Cooldown > 0) enemy.skill1Cooldown = Math.max(0, enemy.skill1Cooldown - dt);
+      if (enemy.skill2Cooldown > 0) enemy.skill2Cooldown = Math.max(0, enemy.skill2Cooldown - dt);
+      if (enemy.ultCooldown > 0) enemy.ultCooldown = Math.max(0, enemy.ultCooldown - dt);
+      if (enemy.dashCooldown > 0) enemy.dashCooldown = Math.max(0, enemy.dashCooldown - dt);
+      if (enemy.finisherCooldown > 0) enemy.finisherCooldown = Math.max(0, enemy.finisherCooldown - dt);
+
       if (net.remoteTargetPos) {
         // 镜像坐标：双方都把自己画在左半场，对方画在右半场。
         // 收到的 nx 是"对方自己屏幕上的位置"，取 (1-nx) 才是本端 enemy 应在的位置，
@@ -3649,6 +3674,12 @@
           comboStep: player.comboStep,
           isGuarding: player.isGuarding,
           passiveEnergy: player.passiveEnergy,
+          // 同步真实冷却，保证两端技能可用时机一致，不会出现"看不见对方技能"
+          cd1: player.skill1Cooldown,
+          cd2: player.skill2Cooldown,
+          cdR: player.ultCooldown,
+          cdDash: player.dashCooldown,
+          cdFin: player.finisherCooldown,
           hasBeast: Boolean(player.beast),
           beastHp: player.beast ? player.beast.hp : 0
         });
@@ -4588,6 +4619,12 @@
           enemy.comboStep = msg.comboStep;
           enemy.isGuarding = msg.isGuarding;
           enemy.passiveEnergy = msg.passiveEnergy;
+          // 采纳对方真实冷却，让技能 ACTION 到达时冷却状态正确，不再被吞
+          if (typeof msg.cd1 === 'number') enemy.skill1Cooldown = msg.cd1;
+          if (typeof msg.cd2 === 'number') enemy.skill2Cooldown = msg.cd2;
+          if (typeof msg.cdR === 'number') enemy.ultCooldown = msg.cdR;
+          if (typeof msg.cdDash === 'number') enemy.dashCooldown = msg.cdDash;
+          if (typeof msg.cdFin === 'number') enemy.finisherCooldown = msg.cdFin;
           if (msg.hasBeast && !enemy.beast) {
             enemy.beast = createMahoragaEntity(enemy, player);
           } else if (!msg.hasBeast && enemy.beast) {
