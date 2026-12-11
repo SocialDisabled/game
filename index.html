@@ -1155,6 +1155,7 @@
 
     async function pullFromGitHubSaved() {
       const syncEl = document.getElementById('ghSyncStatus');
+      let verified = false;
       try {
         const rawUrl = `https://raw.githubusercontent.com/${GITHUB_PUBLIC_REPO}/main/${GITHUB_SAVED_PATH}?t=${Date.now()}`;
         const res = await fetch(rawUrl, { cache: 'no-store' });
@@ -1169,6 +1170,7 @@
               localStorage.removeItem(AUTH_SESSION_KEY);
             }
             saveLocalLeaderboardDB();
+            verified = true;
             if (syncEl) syncEl.textContent = `✅ 已同步最新公开榜单 (${GITHUB_SAVED_PATH})`;
           }
         } else if (res.status === 404) {
@@ -1177,6 +1179,7 @@
           accountState.currentUser = null;
           localStorage.removeItem(AUTH_SESSION_KEY);
           saveLocalLeaderboardDB();
+          verified = true;
           if (syncEl) syncEl.textContent = `ℹ️ 仓库暂无 ${GITHUB_SAVED_PATH}，等待首位咒术师注册`;
         }
       } catch (_) {
@@ -1184,6 +1187,7 @@
       }
       refreshAccountUI();
       renderLeaderboardTable();
+      return verified; // true=仓库数据已确认，false=网络失败只能用本地缓存
     }
 
     async function syncSavedRecord(eventType, username) {
@@ -1262,6 +1266,16 @@
         statusMsg.style.color = '#ef4444';
         return;
       }
+
+      // 注册前同样以仓库为准，避免本地残留缓存误判"账号已存在"
+      statusMsg.textContent = '⏳ 正在校验账号...';
+      statusMsg.style.color = '#facc15';
+      const verified = await pullFromGitHubSaved();
+      if (!verified) {
+        statusMsg.textContent = '❌ 无法连接榜单服务器校验账号，请稍后重试';
+        statusMsg.style.color = '#ef4444';
+        return;
+      }
       if (accountState.db.users[username]) {
         statusMsg.textContent = '❌ 该账号已被注册，请直接登录';
         statusMsg.style.color = '#ef4444';
@@ -1303,6 +1317,16 @@
       const password = document.getElementById('authPassword').value || '';
       if (!username || !password) {
         statusMsg.textContent = '❌ 请输入账号和密码';
+        statusMsg.style.color = '#ef4444';
+        return;
+      }
+
+      // 登录前强制以仓库数据为准：本地残留缓存里即使还留着已删除账号，也不允许登录
+      statusMsg.textContent = '⏳ 正在校验账号...';
+      statusMsg.style.color = '#facc15';
+      const verified = await pullFromGitHubSaved();
+      if (!verified) {
+        statusMsg.textContent = '❌ 无法连接榜单服务器校验账号，请稍后重试';
         statusMsg.style.color = '#ef4444';
         return;
       }
