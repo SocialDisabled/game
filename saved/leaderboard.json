@@ -1,1 +1,22 @@
-
+{
+  "format": "jjk-shinjuku-online-leaderboard-v1",
+  "updatedAt": "2026-12-11T07:15:43.885Z",
+  "ranking": [
+    {
+      "username": "111",
+      "onlineWins": 0,
+      "updatedAt": "2026-12-11T07:02:41.994Z"
+    }
+  ],
+  "users": {
+    "111": {
+      "username": "111",
+      "salt": "70b86ad1b75eaabbf5b8399949401cfc",
+      "hash": "b777bda29d32047d0645f77eb345919d02ae6d1db4a6134f30745cd851a938ba",
+      "iterations": 100000,
+      "wins": 0,
+      "createdAt": "2026-12-11T07:02:41.994Z",
+      "updatedAt": "2026-12-11T07:02:41.994Z"
+    }
+  }
+}
