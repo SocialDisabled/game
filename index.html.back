@@ -1088,12 +1088,9 @@
       lockUntil: 0
     };
 
-    // 账号库不再读写 localStorage，仓库 saved/leaderboard.json 是唯一权威数据源。
-    // 登录后只在内存里保存当前用户名；刷新页面即退出，避免本地残留幽灵号。
     try {
       const savedUser = localStorage.getItem(AUTH_SESSION_KEY);
       if (savedUser) {
-        // 仅记住用户名，是否真实存在由 pullFromGitHubSaved 拉取仓库后判定
         accountState.currentUser = savedUser;
       }
     } catch (_) {}
@@ -1136,7 +1133,6 @@
     }
 
     function saveLocalLeaderboardDB() {
-      // 不再写入 localStorage；账号库只存在于内存，权威数据在仓库
       accountState.db.updatedAt = new Date().toISOString();
     }
 
@@ -1162,8 +1158,6 @@
       let verified = false;
       let parsed = null;
 
-      // 数据源优先级：自建 Worker（国内可达）> raw.githubusercontent（常被墙）。
-      // 两个源都拿不到时才退回本地缓存，避免手机因 raw 被墙而永远读不到权威榜单。
       const sources = [
         `${LEADERBOARD_RELAY_ENDPOINT}?t=${Date.now()}`,
         `https://raw.githubusercontent.com/${GITHUB_PUBLIC_REPO}/main/${GITHUB_SAVED_PATH}?t=${Date.now()}`
@@ -1182,7 +1176,6 @@
       }
 
       if (verified) {
-        // 以仓库权威数据为准，清掉本地残留的"幽灵账号"
         accountState.db.users = parsed.users;
         accountState.db.updatedAt = parsed.updatedAt || new Date().toISOString();
         if (accountState.currentUser && !accountState.db.users[accountState.currentUser]) {
@@ -1192,7 +1185,6 @@
         saveLocalLeaderboardDB();
         if (syncEl) syncEl.textContent = `✅ 已同步最新公开榜单 (${GITHUB_SAVED_PATH})`;
       } else {
-        // 不退回 localStorage：权威数据源不可达时清空账号并报错，杜绝幽灵号
         accountState.db.users = {};
         accountState.currentUser = null;
         try {
@@ -1203,7 +1195,7 @@
       }
       refreshAccountUI();
       renderLeaderboardTable();
-      return verified; // true=仓库数据已确认，false=网络失败，账号不可用
+      return verified;
     }
 
     async function syncSavedRecord(eventType, username) {
@@ -1283,7 +1275,6 @@
         return;
       }
 
-      // 必须先连上权威榜单才允许注册，不读本地缓存，杜绝幽灵号
       statusMsg.textContent = '⏳ 正在校验账号...';
       statusMsg.style.color = '#facc15';
       const regVerified = await pullFromGitHubSaved();
@@ -1337,7 +1328,6 @@
         return;
       }
 
-      // 尝试以仓库为准校验；网络失败时降级用本地缓存，避免手机上完全无法登录
       statusMsg.textContent = '⏳ 正在校验账号...';
       statusMsg.style.color = '#facc15';
       const loginVerified = await pullFromGitHubSaved();
@@ -1560,11 +1550,31 @@
     let player = null;
     let enemy = null;
 
+    const game = {
+      active: false,
+      deviceMode: 'PC',
+      mode: 'PVE', // 'PVE' | 'PVP' | 'ONLINE'
+      aiDiff: 'NORMAL',
+      p1Type: 'kaze',
+      p2Type: 'ignis',
+      round: 1,
+      playerWins: 0,
+      enemyWins: 0,
+      roundOutcome: null,
+      roundPhase: 'FIGHT', // 'FIGHT' | 'KO_SLOWMO' | 'MATCH_OVER'
+      phaseTimer: 0,
+      hitstop: 0,
+      shake: 0,
+      timeScale: 1,
+      bannerText: '',
+      bannerTimer: 0,
+      finisherPreClash: null,
+      clashState: null
+    };
+
     const LANDSCAPE_MAX_SHORT_SIDE = 900;
     let lastOrientationForce = null;
     let resizeDebounceTimer = null;
-    // 横屏只在真实对局中生效。用独立开关而非 game.active，
-    // 因为首次 resizeCanvas() 发生在 game 声明之前，直接读 game 会触发暂时性死区错误。
     let landscapeBattleActive = false;
 
     function isTouchDevice() {
@@ -1578,7 +1588,6 @@
     }
 
     function shouldForceLandscape() {
-      // 只有在真正对局中才强制横屏；选人/注册/结算界面保持手机自然竖屏
       if (!landscapeBattleActive) {
         lastOrientationForce = false;
         return false;
@@ -1623,19 +1632,27 @@
     function resizeCanvas() {
       applyAutoLandscape();
       const stage = getStageSize();
+      const prevW = width || stage.w;
+      const prevGroundY = groundY || Math.max(220, stage.h - 82);
+
       width = Math.max(320, stage.w);
       height = Math.max(240, stage.h);
       canvas.width = width;
       canvas.height = height;
       ctx.imageSmoothingEnabled = false;
       groundY = Math.max(220, height - 82);
+
       if (player) {
-        player.x = Math.max(48, Math.min(width - 48, player.x));
-        if (player.onGround) player.y = groundY;
+        const ratioX = prevW > 0 ? (player.x / prevW) : 0.28;
+        const heightAboveGround = Math.max(0, prevGroundY - player.y);
+        player.x = Math.max(48, Math.min(width - 48, ratioX * width));
+        player.y = player.onGround ? groundY : Math.max(60, groundY - heightAboveGround);
       }
       if (enemy) {
-        enemy.x = Math.max(48, Math.min(width - 48, enemy.x));
-        if (enemy.onGround) enemy.y = groundY;
+        const ratioX = prevW > 0 ? (enemy.x / prevW) : 0.72;
+        const heightAboveGround = Math.max(0, prevGroundY - enemy.y);
+        enemy.x = Math.max(48, Math.min(width - 48, ratioX * width));
+        enemy.y = enemy.onGround ? groundY : Math.max(60, groundY - heightAboveGround);
       }
     }
 
@@ -2317,36 +2334,14 @@
       return inv ? SPRITES[f.type].hudInvert : SPRITES[f.type].hudIdle;
     }
 
-    // ==================== 3. 游戏全局状态与网络联机（WebRTC + 沙盒降级） ====================
-    const game = {
-      active: false,
-      deviceMode: 'PC',
-      mode: 'PVE', // 'PVE' | 'PVP' | 'ONLINE'
-      aiDiff: 'NORMAL',
-      p1Type: 'kaze',
-      p2Type: 'ignis',
-      round: 1,
-      playerWins: 0,
-      enemyWins: 0,
-      roundOutcome: null,
-      roundPhase: 'FIGHT', // 'FIGHT' | 'KO_SLOWMO' | 'MATCH_OVER'
-      phaseTimer: 0,
-      hitstop: 0,
-      shake: 0,
-      timeScale: 1,
-      bannerText: '',
-      bannerTimer: 0,
-      finisherPreClash: null,
-      clashState: null
-    };
-
+    // ==================== 3. 网络联机全局状态（WebRTC + 沙盒降级） ====================
     const net = {
       enabled: false,
       role: null, // 'HOST' | 'GUEST'
       roomCode: '',
       peer: null,
       conn: null,      // 可靠通道：选人/开局/回合结算等控制消息
-      fastConn: null,  // 非可靠乱序通道：高频位置状态，避免丢包重传堆积造成卡顿
+      fastConn: null,  // 非可靠乱序通道：高频位置状态
       bChannel: null,
       connected: false,
       myPick: 'kaze',
@@ -2631,7 +2626,6 @@
 
     function sendNetMessage(payload) {
       if (game.mode !== 'ONLINE') return;
-      // 位置同步走非可靠乱序通道，丢一个包无所谓，但不会因重传队头阻塞把一端拖卡
       const isState = payload.type === 'STATE_SYNC';
       if (isState) payload.seq = ++net.seq;
       else if (payload.type === 'DAMAGE') payload.dmgSeq = ++net.dmgSeq;
@@ -2687,14 +2681,10 @@
       game.enemyWins = 0;
       game.active = true;
       landscapeBattleActive = true;
-      // 新对局必须清掉上一局的角色对象：setupRoundPositions 会优先沿用 player.type，
-      // 不清空的话换角色后仍用旧角色（选了 B 却还是 A，要刷新才能换）。
       player = null;
       enemy = null;
-      // 开局瞬间先把舞台切到横屏并重算画布，再按横屏尺寸放置角色
       applyAutoLandscape();
       resizeCanvas();
-      // 新对局从序号 0 重新计数，避免重连/换房后旧序号把状态包全部误判为重复
       net.seq = 0;
       net.lastSeq = 0;
       net.dmgSeq = 0;
@@ -3090,8 +3080,6 @@
       }
     }
 
-    // 联机领域状态同步：balance 语义是"本地 player 的胜率条"，
-    // 两端 player 互为对方的 enemy，所以接收方要用 1-balance 取补，判定才会一致。
     function sendClashState() {
       if (game.mode !== 'ONLINE') return;
       if (game.clashState) {
@@ -3172,9 +3160,6 @@
       if (!defender || defender.hp <= 0 || game.roundPhase !== 'FIGHT' || game.clashState) return false;
       if (defender.invuln > 0 && !ignorePassive) return false;
 
-      // 联机伤害必须由"被攻击方"在自己本地结算：
-      // 本地只判定命中并把伤害发过去，对方在他的 player 上执行同一套结算。
-      // 否则本地扣的是 enemy 镜像的血，下一帧就被对方同步来的 hp 覆盖回去（表现为不扣血）。
       if (game.mode === 'ONLINE' && !fromNet && defender === enemy) {
         sendNetMessage({
           type: 'DAMAGE',
@@ -3185,7 +3170,6 @@
           ignorePassive,
           attackSource
         });
-        // 本地镜像也先扣一份用于即时反馈，命中特效照常播放
       }
 
       const isMahoragaAttack = attackSource === 'MAHORAGA_SWORD';
@@ -3315,7 +3299,6 @@
       game.roundPhase = 'MATCH_OVER';
       game.active = false;
       landscapeBattleActive = false;
-      // 对局结束回到竖屏，方便看结算与点按钮
       resizeCanvas();
       clearAllHeldKeys();
       document.getElementById('skillDock').classList.add('hidden');
@@ -3369,7 +3352,6 @@
 
     function checkRoundEnd() {
       if (!player || !enemy || game.roundPhase !== 'FIGHT') return;
-      // 联机时客机不自行判胜负，统一等房主的 ROUND_SYNC，避免两端回合计数错乱
       if (game.mode === 'ONLINE' && net.role === 'GUEST') return;
       const pDead = player.hp <= 0;
       const eDead = enemy.hp <= 0;
@@ -3495,8 +3477,8 @@
             if (f.onGround && !['SKILL1', 'SKILL2', 'ULT'].includes(f.state)) f.state = 'IDLE';
           }
         }
-      } else if (f.state === 'DASH') {
-        // 冲刺保持高速水平位移
+      } else if (f.state === 'DASH' || (!f.isPlayer && !f.isPlayer2 && f.state === 'RUN')) {
+        // 冲刺与 AI 奔跑保持当前速度
       } else {
         f.vx *= 0.84;
       }
@@ -3541,7 +3523,7 @@
         if (!f.hasHitThisSwing && opp.hp > 0) {
           const dx = Math.abs(opp.x - hitX);
           const dy = Math.abs((opp.y - 46) - hitY);
-          if (dx < 58 && dy < 64) {
+          if (dx < 64 && dy < 68) {
             f.hasHitThisSwing = true;
             dealDamage(f, opp, baseDmg, f.comboStep === 3 ? 250 : 120, f.comboStep === 3 ? -220 : 0, false, false, 'BASIC');
           }
@@ -3582,47 +3564,80 @@
       if (enemy.hitstun > 0 || ['ATTACK', 'DASH', 'FINISHER'].includes(enemy.state)) return;
 
       if (enemy.aiDecisionTimer <= 0) {
-        enemy.aiDecisionTimer = game.aiDiff === 'HARD' ? 0.2 : (game.aiDiff === 'EASY' ? 0.52 : 0.34);
+        enemy.aiDecisionTimer = game.aiDiff === 'HARD' ? 0.18 : (game.aiDiff === 'EASY' ? 0.45 : 0.28);
         enemy.facing = dist >= 0 ? 1 : -1;
+        enemy.isGuarding = false;
 
-        if (absDist < 88) {
+        if (player.y < groundY - 75 && enemy.onGround && absDist < 220 && Math.random() < 0.45) {
+          triggerJump(enemy);
+        }
+
+        if (absDist < 96) {
+          enemy.aiAction = 'ENGAGE';
           const r = Math.random();
-          if (r < 0.52) triggerAttack(enemy);
-          else if (r < 0.72 && enemy.skill2Cooldown <= 0) triggerSkill2(enemy, player);
-          else if (r < 0.86 && enemy.dashCooldown <= 0) {
+          if (r < 0.62) {
+            triggerAttack(enemy);
+            return;
+          } else if (r < 0.78 && enemy.skill2Cooldown <= 0) {
+            triggerSkill2(enemy, player);
+            return;
+          } else if (r < 0.90 && enemy.dashCooldown <= 0) {
             enemy.facing = -enemy.facing;
             triggerDash(enemy);
+            return;
           } else if (enemy.type === 'kaze') {
             enemy.isGuarding = true;
           }
         } else if (absDist < 360) {
           const r = Math.random();
-          if (r < 0.28 && enemy.skill1Cooldown <= 0) triggerSkill1(enemy, player);
-          else if (r < 0.48 && enemy.skill2Cooldown <= 0) triggerSkill2(enemy, player);
-          else if (r < 0.62 && enemy.ultCooldown <= 0) triggerUlt(enemy, player);
-          else if (r < 0.72 && enemy.finisherCooldown <= 0) triggerFinisher(enemy, player);
-          else enemy.aiAction = 'APPROACH';
+          if (r < 0.32 && enemy.skill1Cooldown <= 0) {
+            enemy.aiAction = 'ENGAGE';
+            triggerSkill1(enemy, player);
+            return;
+          } else if (r < 0.54 && enemy.skill2Cooldown <= 0) {
+            enemy.aiAction = 'ENGAGE';
+            triggerSkill2(enemy, player);
+            return;
+          } else if (r < 0.68 && enemy.ultCooldown <= 0) {
+            enemy.aiAction = 'ENGAGE';
+            triggerUlt(enemy, player);
+            return;
+          } else if (r < 0.78 && enemy.finisherCooldown <= 0) {
+            enemy.aiAction = 'ENGAGE';
+            triggerFinisher(enemy, player);
+            return;
+          } else {
+            enemy.aiAction = 'APPROACH';
+          }
         } else {
-          if (enemy.skill1Cooldown <= 0 && Math.random() < 0.4) triggerSkill1(enemy, player);
-          else if (enemy.ultCooldown <= 0 && Math.random() < 0.3) triggerUlt(enemy, player);
-          else enemy.aiAction = 'APPROACH';
+          if (enemy.skill1Cooldown <= 0 && Math.random() < 0.45) {
+            enemy.aiAction = 'ENGAGE';
+            triggerSkill1(enemy, player);
+            return;
+          } else if (enemy.ultCooldown <= 0 && Math.random() < 0.35) {
+            enemy.aiAction = 'ENGAGE';
+            triggerUlt(enemy, player);
+            return;
+          } else {
+            enemy.aiAction = 'APPROACH';
+          }
         }
       }
 
-      if (enemy.aiAction === 'APPROACH' && absDist > 72) {
+      if (enemy.aiAction === 'APPROACH' && absDist > 76) {
         enemy.facing = dist >= 0 ? 1 : -1;
-        enemy.vx = enemy.facing * enemy.speed * (game.aiDiff === 'EASY' ? 0.75 : 0.95);
-        if (enemy.onGround) enemy.state = 'RUN';
+        enemy.vx = enemy.facing * enemy.speed * (game.aiDiff === 'EASY' ? 0.78 : 0.98);
+        if (enemy.onGround && !['ATTACK', 'SKILL1', 'SKILL2', 'ULT'].includes(enemy.state)) {
+          enemy.state = 'RUN';
+        }
       } else {
         enemy.vx *= 0.8;
-        if (enemy.onGround && !['SKILL1', 'SKILL2', 'ULT'].includes(enemy.state)) {
+        if (enemy.onGround && !['ATTACK', 'SKILL1', 'SKILL2', 'ULT'].includes(enemy.state)) {
           enemy.state = enemy.isGuarding ? 'GUARD' : 'IDLE';
         }
       }
     }
 
-    // 联机时按参考屏宽缩放移动速度：不同尺寸屏幕上"跑完半个场地的时长"保持一致，
-    // 否则小屏玩家跑得飞快、大屏玩家慢吞吞，互相看对方都像卡住或瞬移。
     const REFERENCE_STAGE_WIDTH = 900;
     function effectiveMoveSpeed(f) {
       if (game.mode !== 'ONLINE') return f.speed;
@@ -3633,8 +3648,6 @@
     function syncOnlineState(dt) {
       if (game.mode !== 'ONLINE' || !player || !enemy) return;
 
-      // 联机时不跑 stepFighter(enemy,...)，enemy 镜像的冷却需要在这里递减，
-      // 否则永远停在初始值（Q=5/E=6/R=15），对方的技能 ACTION 会全被冷却检查吞掉。
       if (enemy.skill1Cooldown > 0) enemy.skill1Cooldown = Math.max(0, enemy.skill1Cooldown - dt);
       if (enemy.skill2Cooldown > 0) enemy.skill2Cooldown = Math.max(0, enemy.skill2Cooldown - dt);
       if (enemy.ultCooldown > 0) enemy.ultCooldown = Math.max(0, enemy.ultCooldown - dt);
@@ -3642,21 +3655,16 @@
       if (enemy.finisherCooldown > 0) enemy.finisherCooldown = Math.max(0, enemy.finisherCooldown - dt);
 
       if (net.remoteTargetPos) {
-        // 镜像坐标：双方都把自己画在左半场，对方画在右半场。
-        // 收到的 nx 是"对方自己屏幕上的位置"，取 (1-nx) 才是本端 enemy 应在的位置，
-        // 否则两个 player 都落在 0.28 会重叠在一起。
         const targetX = Math.max(44, Math.min(width - 44, (1 - net.remoteTargetPos.nx) * width));
         const targetY = Math.max(60, Math.min(groundY, groundY - net.remoteTargetPos.gyOff));
         const lerp = Math.min(1, dt * 24);
         enemy.x += (targetX - enemy.x) * lerp;
         enemy.y += (targetY - enemy.y) * lerp;
-        // 网络抖动导致落后过多时直接吸附，避免远端角色一直"飘着追"
         if (Math.abs(targetX - enemy.x) > 220) enemy.x = targetX;
         if (Math.abs(targetY - enemy.y) > 220) enemy.y = targetY;
         enemy.onGround = enemy.y >= groundY - 2;
       }
 
-      // 用真实时间控制 20Hz 发包：不受 hitstop/慢动作影响，也不会掉帧时频率漂移
       const now = performance.now();
       if (!net.lastSyncAt) net.lastSyncAt = now;
       if (now - net.lastSyncAt >= 50) {
@@ -3675,7 +3683,6 @@
           comboStep: player.comboStep,
           isGuarding: player.isGuarding,
           passiveEnergy: player.passiveEnergy,
-          // 同步真实冷却，保证两端技能可用时机一致，不会出现"看不见对方技能"
           cd1: player.skill1Cooldown,
           cd2: player.skill2Cooldown,
           cdR: player.ultCooldown,
@@ -3805,13 +3812,11 @@
       }
 
       updateMahoragaCompanion(player, enemy, dt);
-      // 联机时远端角色的魔虚罗由对方同步，本地不再代跑，避免重复造成伤害与位移
       if (game.mode !== 'ONLINE') updateMahoragaCompanion(enemy, player, dt);
 
       syncOnlineState(clampedDt);
       updateSkillDockUI();
 
-      // 联机时不能本地互推：两端各自推自己的角色会和网络位置反复拉扯，表现为"角色莫名自己走"
       if (game.mode !== 'ONLINE' && player.onGround && enemy.onGround) {
         const diff = enemy.x - player.x;
         const minGap = 44;
@@ -3819,9 +3824,7 @@
           const push = (minGap - Math.abs(diff)) * 0.5;
           const sign = diff >= 0 ? 1 : -1;
           player.x = Math.max(44, Math.min(width - 44, player.x - sign * push));
-          if (game.mode !== 'ONLINE') {
-            enemy.x = Math.max(44, Math.min(width - 44, enemy.x + sign * push));
-          }
+          enemy.x = Math.max(44, Math.min(width - 44, enemy.x + sign * push));
         }
       }
 
@@ -4573,7 +4576,6 @@
 
     function handleNetPacket(msg) {
       if (!msg || !msg.type) return;
-      // 同一条消息可能经 WebRTC 与 BroadcastChannel 各送达一次，用各自序号丢弃重复包
       if (typeof msg.seq === 'number') {
         if (msg.seq <= net.lastSeq) return;
         net.lastSeq = msg.seq;
@@ -4605,11 +4607,9 @@
           game.timeScale = 0.28;
         }
       } else if (msg.type === 'STATE_SYNC') {
-        // 非对局中忽略残留状态包，避免选人界面背后角色被旧数据拖动
         if (!game.active || game.mode !== 'ONLINE') return;
         net.remoteTargetPos = { nx: msg.nx, gyOff: msg.gyOff };
         if (enemy) {
-          // 舞台左右镜像后，朝向也要取反，否则远端角色动作会朝反方向
           enemy.vx = -msg.vx;
           enemy.vy = msg.vy;
           enemy.facing = -msg.facing;
@@ -4620,7 +4620,6 @@
           enemy.comboStep = msg.comboStep;
           enemy.isGuarding = msg.isGuarding;
           enemy.passiveEnergy = msg.passiveEnergy;
-          // 采纳对方真实冷却，让技能 ACTION 到达时冷却状态正确，不再被吞
           if (typeof msg.cd1 === 'number') enemy.skill1Cooldown = msg.cd1;
           if (typeof msg.cd2 === 'number') enemy.skill2Cooldown = msg.cd2;
           if (typeof msg.cdR === 'number') enemy.ultCooldown = msg.cdR;
@@ -4634,18 +4633,14 @@
           if (enemy.beast && typeof msg.beastHp === 'number') {
             enemy.beast.hp = msg.beastHp;
           }
-          // 回合胜负统一由房主裁决，客机只接收 ROUND_SYNC，避免两端各判各的
           if (enemy.hp <= 0 && game.roundPhase === 'FIGHT' && net.role === 'HOST') {
             checkRoundEnd();
           }
         }
       } else if (msg.type === 'DAMAGE') {
-        // 对方判定命中：用本端 enemy（对方镜像）作为攻击者，在 player 上结算伤害。
-        // 伤害只由被攻击方本地结算一次，避免镜像 hp 被同步覆盖导致"打不死"。
         if (!game.active || !enemy || !player || game.roundPhase !== 'FIGHT') return;
         dealDamage(enemy, player, msg.rawDamage, -msg.knockX, msg.knockY, msg.ignoreGuard, msg.ignorePassive, msg.attackSource, true);
       } else if (msg.type === 'CLASH_STATE') {
-        // 领域状态由对端广播，balance 取补数映射到本端视角
         if (!enemy || !player || !game.active) return;
         if (msg.phase === 'PRE') {
           if (game.clashState || game.finisherPreClash) return;
@@ -4666,7 +4661,6 @@
             showBanner('⚡ 领域对轰！狂按 [T] / 点击屏幕压制对手！ ⚡', 1.6);
           }
         } else if (msg.phase === 'NONE') {
-          // 对端领域结束，若本端仍在对轰则收尾（正常结算由本地 timer 自行完成）
           if (game.finisherPreClash && !game.clashState) {
             game.finisherPreClash = null;
             game.timeScale = 1;
@@ -4706,7 +4700,6 @@
       }, 650);
     }
 
-    // 控制通道：可靠有序，负责选人/开局/回合结算等不能丢的消息
     function bindControlChannel(conn, readyText) {
       conn.on('open', () => {
         net.connected = true;
@@ -4730,7 +4723,6 @@
       });
     }
 
-    // 状态通道：非可靠乱序，高频位置包丢了直接被下一包覆盖，不会排队堆积
     function bindFastChannel(conn) {
       net.fastConn = conn;
       conn.on('data', handleNetPacket);
@@ -4815,7 +4807,6 @@
         });
 
         peer.on('connection', conn => {
-          // 房主会收到两条连接：一条可靠控制通道，一条非可靠状态通道
           if (conn.metadata && conn.metadata.fast) {
             bindFastChannel(conn);
             return;
@@ -5060,27 +5051,28 @@
       game.deviceMode = mode;
       clearAllHeldKeys();
       resetJoystick();
-      document.body.classList.toggle('device-pc', mode === 'PC');
       document.body.classList.toggle('device-mobile', mode === 'MOBILE');
-      btnToggleDevice.textContent = mode === 'MOBILE' ? '📱 键位:手机' : '💻 键位:电脑';
+      document.body.classList.toggle('device-pc', mode === 'PC');
       document.querySelectorAll('.device-btn').forEach(b => {
         b.classList.toggle('active', b.getAttribute('data-device') === mode);
       });
+      btnToggleDevice.textContent = mode === 'MOBILE' ? '📱 键位:手机' : '💻 键位:电脑';
       updateControlsHintText();
+      keepGameFocus();
     }
 
+    document.querySelectorAll('.device-btn').forEach(btn => {
+      btn.addEventListener('click', () => setDeviceMode(btn.getAttribute('data-device')));
+    });
     btnToggleDevice.addEventListener('click', () => {
       setDeviceMode(game.deviceMode === 'PC' ? 'MOBILE' : 'PC');
     });
 
-    document.querySelectorAll('.device-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        setDeviceMode(btn.getAttribute('data-device'));
-      });
-    });
-
-    const isTouchDefault = isTouchDevice() || window.innerWidth <= 860;
-    setDeviceMode(isTouchDefault ? 'MOBILE' : 'PC');
+    if (isTouchDevice()) {
+      setDeviceMode('MOBILE');
+    } else {
+      setDeviceMode('PC');
+    }
 
     document.querySelectorAll('.pad-key').forEach(btn => {
       const holdCode = btn.getAttribute('data-hold');
@@ -5088,91 +5080,75 @@
 
       btn.addEventListener('touchstart', e => {
         e.preventDefault();
-        if (!game.active || !player) return;
         if (holdCode) keys[holdCode] = true;
+        if (!game.active || !player) return;
         if (tapAction === 'jump') { triggerJump(player); sendNetMessage({ type: 'ACTION', act: 'JUMP' }); }
-        if (tapAction === 'keyS') { handleCharacterBSpecialS(player, enemy); sendNetMessage({ type: 'ACTION', act: 'SPECIAL_S' }); }
-        if (tapAction === 'attack') { triggerAttack(player); sendNetMessage({ type: 'ACTION', act: 'ATTACK' }); }
-        if (tapAction === 'dash') { triggerDash(player); sendNetMessage({ type: 'ACTION', act: 'DASH' }); }
-        if (tapAction === 'skill1') { triggerSkill1(player, enemy); sendNetMessage({ type: 'ACTION', act: 'SKILL1' }); }
-        if (tapAction === 'skill2') { triggerSkill2(player, enemy); sendNetMessage({ type: 'ACTION', act: 'SKILL2' }); }
-        if (tapAction === 'ult') { triggerUlt(player, enemy); sendNetMessage({ type: 'ACTION', act: 'ULT' }); }
-        if (tapAction === 'finisher') { triggerFinisher(player, enemy); }
+        else if (tapAction === 'keyS') { handleCharacterBSpecialS(player, enemy); sendNetMessage({ type: 'ACTION', act: 'SPECIAL_S' }); }
+        else if (tapAction === 'attack') { triggerAttack(player); sendNetMessage({ type: 'ACTION', act: 'ATTACK' }); }
+        else if (tapAction === 'dash') { triggerDash(player); sendNetMessage({ type: 'ACTION', act: 'DASH' }); }
+        else if (tapAction === 'skill1') { triggerSkill1(player, enemy); sendNetMessage({ type: 'ACTION', act: 'SKILL1' }); }
+        else if (tapAction === 'skill2') { triggerSkill2(player, enemy); sendNetMessage({ type: 'ACTION', act: 'SKILL2' }); }
+        else if (tapAction === 'ult') { triggerUlt(player, enemy); sendNetMessage({ type: 'ACTION', act: 'ULT' }); }
+        else if (tapAction === 'finisher') { triggerFinisher(player, enemy); }
       }, { passive: false });
 
-      btn.addEventListener('touchend', e => {
+      const release = e => {
         e.preventDefault();
         if (holdCode) keys[holdCode] = false;
-      }, { passive: false });
+      };
+      btn.addEventListener('touchend', release, { passive: false });
+      btn.addEventListener('touchcancel', release, { passive: false });
     });
 
-    function switchGameMode(targetMode) {
-      game.mode = targetMode;
-      document.querySelectorAll('.mode-btn').forEach(b => {
-        b.classList.toggle('active', b.getAttribute('data-mode') === targetMode);
-      });
-      const diffGroup = document.getElementById('aiDiffGroup');
-      const onlinePanel = document.getElementById('onlineRoomPanel');
-      const localRosterSetup = document.getElementById('localRosterSetup');
+    const pickKazeCard = document.getElementById('pickKaze');
+    const pickIgnisCard = document.getElementById('pickIgnis');
+    const localRosterSetup = document.getElementById('localRosterSetup');
 
+    function updateLocalRosterHighlight() {
+      document.querySelectorAll('.p1-pick-btn').forEach(b => {
+        b.classList.toggle('active', b.getAttribute('data-p1') === game.p1Type);
+      });
+      document.querySelectorAll('.p2-pick-btn').forEach(b => {
+        b.classList.toggle('active', b.getAttribute('data-p2') === game.p2Type);
+      });
       if (game.mode === 'ONLINE') {
-        diffGroup.classList.add('hidden');
-        localRosterSetup.classList.add('hidden');
-        onlinePanel.classList.remove('hidden');
-        highlightPickedCard(net.myPick);
-        updateOnlineLobbyUI();
-      } else if (game.mode === 'PVP') {
-        diffGroup.classList.add('hidden');
-        onlinePanel.classList.add('hidden');
-        localRosterSetup.classList.remove('hidden');
-        highlightPickedCard(game.p1Type);
+        pickKazeCard.classList.toggle('selected-pick', net.myPick === 'kaze');
+        pickIgnisCard.classList.toggle('selected-pick', net.myPick === 'ignis');
       } else {
-        diffGroup.classList.remove('hidden');
-        onlinePanel.classList.add('hidden');
-        localRosterSetup.classList.remove('hidden');
-        highlightPickedCard(game.p1Type);
+        pickKazeCard.classList.toggle('selected-pick', game.p1Type === 'kaze');
+        pickIgnisCard.classList.toggle('selected-pick', game.p1Type === 'ignis');
       }
-      updateControlsHintText();
-    }
-
-    function highlightPickedCard(type) {
-      document.getElementById('pickKaze').classList.toggle('selected-pick', type === 'kaze');
-      document.getElementById('pickIgnis').classList.toggle('selected-pick', type === 'ignis');
-    }
-
-    document.querySelectorAll('.mode-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        switchGameMode(btn.getAttribute('data-mode'));
-      });
-    });
-
-    const urlRoomParam = new URLSearchParams(window.location.search).get('room');
-    if (urlRoomParam) {
-      const cleanRoom = urlRoomParam.trim().toUpperCase();
-      inputRoomCode.value = cleanRoom;
-      switchGameMode('ONLINE');
-      initRoomConnection(cleanRoom, 'GUEST');
     }
 
     document.querySelectorAll('.p1-pick-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('.p1-pick-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
         game.p1Type = btn.getAttribute('data-p1');
-        highlightPickedCard(game.p1Type);
+        updateLocalRosterHighlight();
       });
     });
 
     document.querySelectorAll('.p2-pick-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('.p2-pick-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
         game.p2Type = btn.getAttribute('data-p2');
+        updateLocalRosterHighlight();
       });
     });
 
     document.getElementById('btnStartCustomDuel').addEventListener('click', () => {
       startDuel(game.p1Type, game.p2Type);
+    });
+
+    document.querySelectorAll('.mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        game.mode = btn.getAttribute('data-mode');
+        document.getElementById('aiDiffGroup').classList.toggle('hidden', game.mode !== 'PVE');
+        document.getElementById('onlineRoomPanel').classList.toggle('hidden', game.mode !== 'ONLINE');
+        localRosterSetup.classList.toggle('hidden', game.mode === 'ONLINE');
+        updateLocalRosterHighlight();
+        updateControlsHintText();
+      });
     });
 
     document.querySelectorAll('.ai-diff-btn').forEach(btn => {
@@ -5184,35 +5160,90 @@
     });
 
     function selectFighterCard(type) {
-      net.myPick = type;
-      game.p1Type = type;
-      highlightPickedCard(type);
-      document.querySelectorAll('.p1-pick-btn').forEach(b => {
-        b.classList.toggle('active', b.getAttribute('data-p1') === type);
-      });
-
       if (game.mode === 'ONLINE') {
+        net.myPick = type;
+        updateLocalRosterHighlight();
         updateOnlineLobbyUI();
         if (!net.roomCode) {
-          netStatusText.textContent = `已选择 ${type === 'kaze' ? '五条悟' : '两面宿傩'}，请先创建或加入联机房间`;
+          netStatusText.textContent = `已选择【${type === 'kaze' ? '五条悟' : '两面宿傩'}】，请先创建或加入联机房间`;
           return;
         }
         sendNetMessage({ type: 'LOBBY_SYNC', pick: type });
-        netStatusText.textContent = net.role === 'HOST'
-          ? `✅ 你已选定 ${type === 'kaze' ? '五条悟' : '两面宿傩'}（可随时点击另一张卡片更换），好友选好后点“开始联机”`
-          : `✅ 你已选定 ${type === 'kaze' ? '五条悟' : '两面宿傩'}（可随时点击卡片更换），等待房主点击开始`;
+        netStatusText.textContent = net.connected
+          ? (net.role === 'HOST'
+              ? `✅ 已选【${type === 'kaze' ? '五条悟' : '两面宿傩'}】，可点击上方“双方就绪·开始联机”`
+              : `✅ 已选【${type === 'kaze' ? '五条悟' : '两面宿傩'}】，等待房主点击开始...`)
+          : `已选【${type === 'kaze' ? '五条悟' : '两面宿傩'}】，正在等待好友加入房间 [${net.roomCode}]...`;
         return;
       }
 
-      // 单人/本地模式：点大卡片选人时，对手自动用另一个角色（避免连续换人后两人同角）
+      game.p1Type = type;
       const rival = game.p2Type === type ? (type === 'kaze' ? 'ignis' : 'kaze') : game.p2Type;
       startDuel(type, rival);
     }
 
-    document.getElementById('pickKaze').addEventListener('click', () => selectFighterCard('kaze'));
-    document.getElementById('pickIgnis').addEventListener('click', () => selectFighterCard('ignis'));
+    pickKazeCard.addEventListener('click', () => selectFighterCard('kaze'));
+    pickIgnisCard.addEventListener('click', () => selectFighterCard('ignis'));
+    updateLocalRosterHighlight();
 
-    // 账号注册/登录与排行榜事件绑定
+    function returnToMenu() {
+      game.active = false;
+      game.roundPhase = 'FIGHT';
+      game.timeScale = 1;
+      landscapeBattleActive = false;
+      resizeCanvas();
+      clearAllHeldKeys();
+      document.getElementById('koOverlay').classList.add('hidden');
+      document.getElementById('selectOverlay').classList.remove('hidden');
+      document.getElementById('btnBackMenu').classList.add('hidden');
+      document.getElementById('skillDock').classList.add('hidden');
+      document.getElementById('touchPad').classList.add('hidden');
+      updateLocalRosterHighlight();
+    }
+
+    document.getElementById('btnPlayAgain').addEventListener('click', () => {
+      if (player) startDuel(player.type, enemy ? enemy.type : null);
+    });
+    document.getElementById('btnChangeFighter').addEventListener('click', returnToMenu);
+    document.getElementById('btnBackMenu').addEventListener('click', returnToMenu);
+
+    const btnToggleBgm = document.getElementById('btnToggleBgm');
+    const btnToggleSfx = document.getElementById('btnToggleSfx');
+    const btnCustomBgm = document.getElementById('btnCustomBgm');
+    const bgmFileInput = document.getElementById('bgmFileInput');
+
+    btnCustomBgm.addEventListener('click', () => {
+      bgmFileInput.click();
+    });
+
+    bgmFileInput.addEventListener('change', e => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const objectUrl = URL.createObjectURL(file);
+      sfx.ensure();
+      sfx.setCustomBgm(objectUrl, 0.5, true);
+      sfx.bgmEnabled = true;
+      btnToggleBgm.textContent = '🎵 音乐:开';
+    });
+
+    btnToggleBgm.addEventListener('click', () => {
+      sfx.ensure();
+      sfx.bgmEnabled = !sfx.bgmEnabled;
+      btnToggleBgm.textContent = sfx.bgmEnabled ? '🎵 音乐:开' : '🎵 音乐:关';
+      if (sfx.bgmEnabled) {
+        sfx.startBgm();
+      } else if (sfx.customAudio) {
+        sfx.customAudio.pause();
+      }
+    });
+
+    btnToggleSfx.addEventListener('click', () => {
+      sfx.ensure();
+      sfx.sfxEnabled = !sfx.sfxEnabled;
+      btnToggleSfx.textContent = sfx.sfxEnabled ? '🔊 音效:开' : '🔊 音效:关';
+    });
+
+    // ==================== 13. 账号与联机胜场排行榜事件绑定 ====================
     document.getElementById('btnRegister').addEventListener('click', handleRegisterAccount);
     document.getElementById('btnLogin').addEventListener('click', handleLoginAccount);
     document.getElementById('btnLogout').addEventListener('click', () => {
@@ -5223,17 +5254,19 @@
 
     const rankOverlay = document.getElementById('rankOverlay');
     document.getElementById('btnOpenRank').addEventListener('click', async () => {
-      renderLeaderboardTable();
       rankOverlay.classList.remove('hidden');
+      renderLeaderboardTable();
       await pullFromGitHubSaved();
     });
     document.getElementById('btnCloseRank').addEventListener('click', () => {
       rankOverlay.classList.add('hidden');
     });
-    document.getElementById('btnRefreshRank').addEventListener('click', pullFromGitHubSaved);
+    document.getElementById('btnRefreshRank').addEventListener('click', async () => {
+      await pullFromGitHubSaved();
+    });
     document.getElementById('btnExportSavedJson').addEventListener('click', () => {
-      const jsonStr = JSON.stringify(buildSavedLeaderboardPayload(), null, 2);
-      const blob = new Blob([jsonStr], { type: 'application/json' });
+      const payloadStr = JSON.stringify(buildSavedLeaderboardPayload(), null, 2);
+      const blob = new Blob([payloadStr], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -5244,90 +5277,24 @@
       URL.revokeObjectURL(url);
     });
 
-    function returnToMenu() {
-      game.active = false;
-      landscapeBattleActive = false;
-      // 返回选人界面恢复竖屏，注册/选人都能正常操作
-      resizeCanvas();
-      game.roundPhase = 'FIGHT';
-      game.timeScale = 1;
-      game.hitstop = 0;
-      game.shake = 0;
-      game.finisherPreClash = null;
-      game.clashState = null;
-      worldSlashWarning = null;
-      activeShrine = null;
-      orbs = [];
-      trackingSlashes = [];
-      clearAllHeldKeys();
-      resetJoystick();
-      document.getElementById('koOverlay').classList.add('hidden');
-      document.getElementById('selectOverlay').classList.remove('hidden');
-      document.getElementById('btnBackMenu').classList.add('hidden');
-      document.getElementById('skillDock').classList.add('hidden');
-      document.getElementById('touchPad').classList.add('hidden');
-      if (game.mode === 'ONLINE') {
-        // 回到选人界面时清掉上一局残留的同步状态，并主动广播当前选择
-        net.remoteTargetPos = null;
-        net.lastSeq = 0;
-        net.lastSyncAt = 0;
-        updateOnlineLobbyUI();
-        sendNetMessage({ type: 'LOBBY_SYNC', pick: net.myPick });
-      }
+    const urlRoomParam = new URLSearchParams(window.location.search).get('room');
+    if (urlRoomParam) {
+      game.mode = 'ONLINE';
+      document.querySelectorAll('.mode-btn').forEach(b => {
+        b.classList.toggle('active', b.getAttribute('data-mode') === 'ONLINE');
+      });
+      document.getElementById('aiDiffGroup').classList.add('hidden');
+      document.getElementById('onlineRoomPanel').classList.remove('hidden');
+      localRosterSetup.classList.add('hidden');
+      inputRoomCode.value = urlRoomParam.toUpperCase();
+      initRoomConnection(urlRoomParam, 'GUEST');
     }
-
-    document.getElementById('btnBackMenu').addEventListener('click', returnToMenu);
-    document.getElementById('btnChangeFighter').addEventListener('click', returnToMenu);
-    document.getElementById('btnPlayAgain').addEventListener('click', () => {
-      if (game.mode === 'ONLINE') {
-        returnToMenu();
-        return;
-      }
-      startDuel(game.p1Type, game.p2Type);
-    });
-
-    const bgmFileInput = document.getElementById('bgmFileInput');
-    document.getElementById('btnCustomBgm').addEventListener('click', () => {
-      bgmFileInput.click();
-    });
-    bgmFileInput.addEventListener('change', e => {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      const blobUrl = URL.createObjectURL(file);
-      sfx.setCustomBgm(blobUrl, CUSTOM_BGM_CONFIG.volume, true);
-      if (sfx.bgmEnabled) sfx.startBgm();
-      if (game.active && player) {
-        spawnFloatText(player.x, player.y - 95, `已切换BGM: ${file.name}`, '#38bdf8');
-      }
-    });
-
-    const btnBgm = document.getElementById('btnToggleBgm');
-    btnBgm.addEventListener('click', () => {
-      sfx.ensure();
-      sfx.bgmEnabled = !sfx.bgmEnabled;
-      if (sfx.bgmEnabled) {
-        sfx.startBgm();
-      } else if (sfx.customAudio) {
-        sfx.customAudio.pause();
-      }
-      btnBgm.textContent = sfx.bgmEnabled ? '🎵 音乐:开' : '🎵 音乐:关';
-    });
-
-    const btnSfx = document.getElementById('btnToggleSfx');
-    btnSfx.addEventListener('click', () => {
-      sfx.ensure();
-      sfx.sfxEnabled = !sfx.sfxEnabled;
-      btnSfx.textContent = sfx.sfxEnabled ? '🔊 音效:开' : '🔊 音效:关';
-    });
 
     refreshAccountUI();
     renderLeaderboardTable();
-    // 不在页面加载时自动校验账号：只在登录/注册/手动刷新/打开榜单时才拉取，避免反复请求
-
-    window.onload = () => {
-      resizeCanvas();
-      requestAnimationFrame(gameLoop);
-    };
+    pullFromGitHubSaved();
+    updateControlsHintText();
+    requestAnimationFrame(gameLoop);
   </script>
 </body>
 </html>
