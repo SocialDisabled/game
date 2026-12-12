@@ -1,1 +1,22 @@
-
+{
+  "format": "jjk-shinjuku-online-leaderboard-v1",
+  "updatedAt": "2026-12-12T05:52:57.743Z",
+  "ranking": [
+    {
+      "username": "林爷爷",
+      "onlineWins": 0,
+      "updatedAt": "2026-12-12T05:52:57.743Z"
+    }
+  ],
+  "users": {
+    "林爷爷": {
+      "username": "林爷爷",
+      "salt": "d1ddb5e26ceb0f018b31270bb2997979",
+      "hash": "8c0a0c50244347cec4376e0eb512f630f61ebe72d8436518dcdfe2129b68de84",
+      "iterations": 30000,
+      "wins": 0,
+      "createdAt": "2026-12-12T05:52:57.743Z",
+      "updatedAt": "2026-12-12T05:52:57.743Z"
+    }
+  }
+}
